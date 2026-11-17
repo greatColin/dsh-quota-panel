@@ -1,0 +1,3 @@
+- insert:
+    - id: quota-panel
+      name: 'dsh-quota-panel'

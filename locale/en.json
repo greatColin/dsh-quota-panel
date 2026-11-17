@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Quota",
+    "description": "Shows the used percentage of each allowance window (5-hour, weekly, monthly) for the plan of the current key — OpenCode Go or MiniMax Token Plan — on a floating card that hides behind a right-edge handle, with the handle label following the current key's name, revealing on hover, and moving vertically by dragging. Any number of keys can be saved, including several of the same plan, each with an optional name; the settings dialog switches which one the card shows and can copy, rename, or remove keys. Keys live in the credential store; until one is saved, the profile's OPENCODE_GO_API_KEY or MINIMAX_API_KEY credential is used."
+  }
+}

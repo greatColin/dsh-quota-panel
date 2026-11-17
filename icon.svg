@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="36" height="36" viewBox="0 0 36 36" role="img" aria-label="OpenCode Go usage">
+  <path d="M7 24.5a11 11 0 0 1 22 0" fill="none" stroke="#5B6CF0" stroke-width="3.2" stroke-linecap="round"/>
+  <path d="M18 24.5l5.4-7.9" fill="none" stroke="#5B6CF0" stroke-width="3.2" stroke-linecap="round"/>
+  <circle cx="18" cy="24.5" r="2" fill="#5B6CF0"/>
+  <circle cx="7.6" cy="24.5" r="1.6" fill="#A9B6FF"/>
+  <circle cx="28.4" cy="24.5" r="1.6" fill="#A9B6FF"/>
+</svg>
