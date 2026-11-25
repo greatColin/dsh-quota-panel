@@ -1,0 +1,44 @@
+{
+  "id": "minimax",
+  "label": "MiniMax",
+  "keyEnv": "MINIMAX_API_KEY",
+  "consoleUrl": "https://platform.minimax.cn/console/usage",
+  "request": {
+    "url": "https://www.minimax.cn/v1/token_plan/remains",
+    "headers": { "accept": "application/json" },
+    "timeoutMs": 9000
+  },
+  "endpoints": [
+    "https://www.minimaxi.com/v1/api/openplatform/coding_plan/remains",
+    "https://www.minimax.io/v1/token_plan/remains"
+  ],
+  "errorPath": "$.base_resp.status_code",
+  "errorMap": { "0": "ok", "1004": "invalid-key", "2049": "invalid-key", "2062": "no-plan" },
+  "select": {
+    "array": "$.model_remains",
+    "where": [{ "ne": ["$.current_interval_status", 3] }],
+    "prefer": { "path": "$.model_name", "regex": "^minimax-m" }
+  },
+  "meters": [
+    {
+      "id": "rolling",
+      "period": "5h",
+      "form": "remaining",
+      "value": [
+        "$.current_interval_remaining_percent",
+        { "num": "$.current_interval_usage_count", "den": "$.current_interval_total_count" }
+      ],
+      "resetAt": "$.end_time"
+    },
+    {
+      "id": "weekly",
+      "period": "7d",
+      "form": "remaining",
+      "value": [
+        "$.current_weekly_remaining_percent",
+        { "num": "$.current_weekly_usage_count", "den": "$.current_weekly_total_count" }
+      ],
+      "resetAt": "$.weekly_end_time"
+    }
+  ]
+}

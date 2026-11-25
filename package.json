@@ -1,9 +1,9 @@
 {
   "name": "dsh-quota-panel",
-  "version": "1.2.0",
+  "version": "1.4.0",
   "private": true,
   "type": "module",
-  "description": "Floating quota panel for OpenCode Go and MiniMax Token Plan: several named keys per plan, one shown, with switch, copy, rename, and remove.",
+  "description": "Floating quota panel driven by provider templates: several named keys per plan, one shown, with switch, copy, rename, remove, a main-agent or subagent default model per plan, and user-authored templates for any plan that reports its allowance over GET.",
   "exports": {
     ".": "./index.js",
     "./client": "./client.js",
@@ -13,6 +13,8 @@
   "files": [
     "index.js",
     "client.js",
+    "lib",
+    "providers",
     "cordis.patch.yml",
     "locale/*.json",
     "docs",

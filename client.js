@@ -23,22 +23,7 @@ window.__ModuleLoader__.load({
     const DRAG_THRESHOLD = 4;
     const COLLAPSE_DELAY_MS = 320;
 
-    /** Every plan type the settings dialog offers, in display order. */
-    const PROVIDER_IDS = ['opencode-go', 'minimax'];
-
-    /** Windows each plan reports, in display order. */
-    const PROVIDER_WINDOWS = {
-      'opencode-go': ['rolling', 'weekly', 'monthly'],
-      minimax: ['rolling', 'weekly'],
-    };
-
-    const WINDOW_LABEL_KEY = {
-      rolling: 'fiveHour',
-      weekly: 'week',
-      monthly: 'month',
-    };
-
-    /** Locale keys per plan, kept flat: the dictionary is a plain string map. */
+    /** Built-in plans have translated names and key hints; custom ones bring their own. */
     const PROVIDER_NAME_KEY = {
       'opencode-go': 'providerOpencodeGo',
       minimax: 'providerMinimax',
@@ -54,10 +39,22 @@ window.__ModuleLoader__.load({
       minimax: 'hintMinimax',
     };
 
-    const CONSOLE_URLS = {
-      'opencode-go': 'https://opencode.ai/console',
-      minimax: 'https://platform.minimax.cn/console/usage',
+    /** A window length the page can name; a template may also carry its own label. */
+    const PERIOD_LABEL_KEY = {
+      '1d': 'day',
+      '5h': 'fiveHour',
+      '7d': 'week',
+      '30d': 'month',
+      month: 'month',
     };
+
+    const CURRENCY_SYMBOL = { CNY: '¥', USD: '$', EUR: '€', GBP: '£', JPY: '¥', HKD: 'HK$' };
+
+    /** Shown before the provider list arrives, so the form is never empty. */
+    const FALLBACK_PROVIDER_IDS = ['opencode-go', 'minimax'];
+
+    /** The plan selector's last entry: write a template instead of picking a plan. */
+    const CUSTOM_PLAN = '__custom__';
 
     const EN = {
       quota: 'Quota',
@@ -101,7 +98,7 @@ window.__ModuleLoader__.load({
       fromProfile: 'from profile',
       emptyList: 'No keys saved yet.',
       typeName: '{plan} · {key}',
-      editorHeading: 'Add a key',
+      editorHeading: 'Add a display',
       editHeading: 'Edit key',
       cancelEdit: 'Cancel',
       serviceField: 'Plan',
@@ -137,6 +134,97 @@ window.__ModuleLoader__.load({
       errUnknown: 'Usage could not be read.',
       storeFailed: 'The key could not be saved.',
       keyTooLong: 'That API key is too long.',
+      errNoConfigEditor: 'This profile cannot save configuration from the page.',
+      errUnknownTarget: 'Choose the main agent or the subagent default.',
+      errMissingModel: 'Choose a model first.',
+      errNoDefaultEntry: 'The default-model entry is missing from this profile.',
+      errNoPreset: 'The default agent preset is not editable here.',
+      errNoSubagentTool: 'The default agent preset has no subagent tool.',
+      errConfig: 'The configuration could not be saved.',
+      defaultModel: 'Default model',
+      defaultBadge: 'Default',
+      subDefaultBadge: 'Subagent default',
+      defaultHeading: 'Default model',
+      defaultHint: 'Applies to sessions created after saving; the current session keeps its model.',
+      modelField: 'Model',
+      targetField: 'Set as',
+      targetMain: 'Main agent default',
+      targetSub: 'Subagent default',
+      applyDefault: 'Set default',
+      applyingDefault: 'Saving…',
+      defaultSavedMain: 'Main agent default updated for new sessions.',
+      defaultSavedSub: 'Subagent default updated for new sessions.',
+      defaultNoModels: 'No models are available for this plan. Configure an LLM provider first.',
+      day: 'Daily',
+      usageLabel: 'Allowance',
+      placeholderGeneric: 'Paste the API key',
+      hintGeneric: 'The key is only used to read this plan allowance.',
+      customHeading: 'Custom templates',
+      customPlanOption: 'Custom…',
+      customHint: 'Paste a template JSON. It is stored in this profile and appears as a plan in the selector above.',
+      customPlaceholder: '{ "id": "my-plan", "label": "My plan", "request": { "url": "https://…" }, "meters": [ { "id": "balance", "kind": "count", "value": "$.data.balance", "unit": "calls" } ] }',
+      customPick: 'Saved templates',
+      saveTemplate: 'Save template',
+      testTemplate: 'Test',
+      testing: 'Testing…',
+      testOk: 'Template reads: {values}',
+      testEmpty: 'The template ran but produced no meters.',
+      templateSaved: 'Saved the {id} template.',
+      templateRemoved: 'Removed the {id} template.',
+      promptButton: 'Template prompt',
+      promptHeading: 'Prompt for an assistant',
+      promptHint: 'Copy this prompt into a chat with an assistant, answer its questions, then paste the JSON it returns into the box above.',
+      promptCopy: 'Copy prompt',
+      promptCopied: 'Copied',
+      errNoTemplate: 'No template describes this plan yet. Add one under Custom templates.',
+      errBadTemplate: 'The template is not valid: {detail}',
+      errBadJson: 'The template is not valid JSON.',
+      errTemplateMissing: 'That template is no longer saved.',
+      errTemplateTooLarge: 'The template is too large.',
+      errTemplateInUse: 'This template still has {count} saved key(s). Remove them first.',
+      promptText: [
+        'You are helping write a quota template for the dsh-quota-panel DSH plugin.',
+        'A template tells the plugin where to read a service\'s allowance and which values to show.',
+        '',
+        'Ask me for the following first, in one message, and wait for my answers:',
+        '1. The service or plan name.',
+        '2. The usage endpoint: a GET URL over https.',
+        '3. Authentication: the header name and prefix (for example Authorization: Bearer <key>), plus any other required header.',
+        '4. One real response sample as complete JSON, with the key removed.',
+        '5. Which values I want to see and in which unit: a percentage, a remaining count, or a money balance with its currency.',
+        '',
+        'Then answer with exactly one fenced JSON block and no prose around it:',
+        '',
+        '{',
+        '  "id": "lowercase-with-dashes",',
+        '  "label": "Display name",',
+        '  "keyEnv": "optional profile credential name",',
+        '  "consoleUrl": "optional console URL",',
+        '  "request": {',
+        '    "url": "https://...",',
+        '    "headers": { "authorization": "Bearer {{key}}" },',
+        '    "timeoutMs": 12000',
+        '  },',
+        '  "endpoints": ["optional fallback URL"],',
+        '  "errorPath": "optional path to a status code inside a 200 body",',
+        '  "errorMap": { "0": "ok", "40101": "invalid-key" },',
+        '  "select": { "array": "optional path to a list to pick from", "where": [], "prefer": {} },',
+        '  "meters": []',
+        '}',
+        '',
+        'Rules:',
+        '- A path is $ plus .name and [0] segments, for example $.data.balance. No functions, filters, or arithmetic.',
+        '- Every meter needs a unique id. kind is ratio (percentage), money, or count.',
+        '- meters is the display part: it decides which values appear on the card and in which unit.',
+        '- ratio: value is a path, a candidate list [path, path], or {"num": path, "den": path}. unit is percent by default (0-100); use ratio when the value is 0-1. When the service reports what is left, add form: "remaining".',
+        '- money: an amount path plus currency (a code or a path). Add limit when a total is known, and lowAt for the amount that should warn.',
+        '- count: a value path plus unit text. Add total when a total is known.',
+        '- To show "remaining allowance", write form: "used" when the service reports usage and form: "remaining" when it reports what is left.',
+        '- Do not invent paths. If the sample lacks a field, leave that meter out or guard it with when, for example {"exists": "$.seven_day.utilization"}.',
+        '- At most 5 endpoints and 12 meters; GET and https only.',
+        '',
+        'Finally, add one line telling me to paste the JSON into Quota settings > Add a display, choose Custom… in the plan selector, then press Save template, and which plan name it will appear as.',
+      ].join('\n'),
     };
 
     const ZH = {
@@ -181,7 +269,7 @@ window.__ModuleLoader__.load({
       fromProfile: '来自配置',
       emptyList: '还没有保存密钥。',
       typeName: '{plan} · {key}',
-      editorHeading: '新增密钥',
+      editorHeading: '新增展示',
       editHeading: '编辑密钥',
       cancelEdit: '取消',
       serviceField: '服务',
@@ -217,108 +305,211 @@ window.__ModuleLoader__.load({
       errUnknown: '无法读取额度。',
       storeFailed: 'API Key 保存失败。',
       keyTooLong: 'API Key 过长。',
+      errNoConfigEditor: '当前 profile 不允许从页面保存配置。',
+      errUnknownTarget: '请选择设为主代理默认还是子代理默认。',
+      errMissingModel: '请先选择一个模型。',
+      errNoDefaultEntry: '当前 profile 缺少默认模型配置条目。',
+      errNoPreset: '当前 profile 的默认预设无法在这里编辑。',
+      errNoSubagentTool: '默认预设里没有可用的子代理工具。',
+      errConfig: '配置保存失败。',
+      defaultModel: '默认模型',
+      defaultBadge: '默认模型',
+      subDefaultBadge: '子代理默认',
+      defaultHeading: '默认模型',
+      defaultHint: '保存后对之后新建的会话生效，当前会话保持原有模型。',
+      modelField: '模型',
+      targetField: '设为',
+      targetMain: '主代理默认',
+      targetSub: '子代理默认',
+      applyDefault: '设为默认',
+      applyingDefault: '保存中…',
+      defaultSavedMain: '已更新主代理默认模型，新会话生效。',
+      defaultSavedSub: '已更新子代理默认模型，新会话生效。',
+      defaultNoModels: '这个套餐暂时没有可选模型，请先在设置里配置模型服务商。',
+      day: '本日',
+      usageLabel: '额度',
+      placeholderGeneric: '粘贴 API Key',
+      hintGeneric: '这个密钥只用于读取该套餐的额度。',
+      customHeading: '自定义模板',
+      customPlanOption: '自定义…',
+      customHint: '粘贴一份模板 JSON。它保存在当前 profile 里，保存后出现在上方的服务列表。',
+      customPlaceholder: '{ "id": "my-plan", "label": "我的套餐", "request": { "url": "https://…" }, "meters": [ { "id": "balance", "kind": "count", "value": "$.data.balance", "unit": "次" } ] }',
+      customPick: '已保存的模板',
+      saveTemplate: '保存模板',
+      testTemplate: '测试',
+      testing: '测试中…',
+      testOk: '模板读取到：{values}',
+      testEmpty: '模板执行成功，但没有解析出指标。',
+      templateSaved: '已保存模板 {id}。',
+      templateRemoved: '已删除模板 {id}。',
+      promptButton: '生成提示词',
+      promptHeading: '给助手用的提示词',
+      promptHint: '复制这段提示词发给助手，回答它的问题，再把它输出的 JSON 粘贴到上面的输入框。',
+      promptCopy: '复制提示词',
+      promptCopied: '已复制',
+      errNoTemplate: '这个套餐还没有模板，请在「自定义模板」里添加。',
+      errBadTemplate: '模板不合法：{detail}',
+      errBadJson: '模板不是合法的 JSON。',
+      errTemplateMissing: '这个模板已不存在。',
+      errTemplateTooLarge: '模板内容过大。',
+      errTemplateInUse: '这个模板还有 {count} 个已保存的密钥，请先移除它们。',
+      promptText: [
+        '你在帮 dsh-quota-panel 这个 DSH 插件写一份「额度查询模板」。模板告诉插件去哪里取额度、显示哪些值。',
+        '',
+        '先一次问完下面这些信息，等我回答后再动手：',
+        '1. 服务或套餐的名称。',
+        '2. 查询额度的地址：必须是 https 的 GET 请求。',
+        '3. 鉴权方式：Header 名称和前缀（例如 Authorization: Bearer <key>），以及其它必需的 Header。',
+        '4. 一份真实的响应示例，完整 JSON，把密钥抹掉。',
+        '5. 你想看到哪些值、用什么单位：百分比、剩余次数，还是余额金额（说明币种）。',
+        '',
+        '然后只输出一个 JSON 代码块，前后不要加解释：',
+        '',
+        '{',
+        '  "id": "小写字母和短横线",',
+        '  "label": "显示名",',
+        '  "keyEnv": "可选的配置凭据名",',
+        '  "consoleUrl": "可选的控制台地址",',
+        '  "request": {',
+        '    "url": "https://...",',
+        '    "headers": { "authorization": "Bearer {{key}}" },',
+        '    "timeoutMs": 12000',
+        '  },',
+        '  "endpoints": ["可选的备用地址"],',
+        '  "errorPath": "可选：HTTP 200 里业务状态码的路径",',
+        '  "errorMap": { "0": "ok", "40101": "invalid-key" },',
+        '  "select": { "array": "可选：先从这个数组里选一个元素", "where": [], "prefer": {} },',
+        '  "meters": []',
+        '}',
+        '',
+        '规则：',
+        '- 路径只能写 $ 加 .名字 和 [0]，例如 $.data.balance；不能有函数、过滤、运算。',
+        '- 每个 meter 的 id 必须唯一，kind 是 ratio（百分比）、money（金额）或 count（数量）。',
+        '- meters 就是「自定义段」：决定卡片上显示哪些值、用什么单位。',
+        '- ratio：value 写路径，或候选数组 [路径1, 路径2]，或 {"num": 路径, "den": 路径}。unit 默认 percent（0-100），值是 0-1 时写 ratio。接口报的是「剩余」就加 form: "remaining"。',
+        '- money：写 amount 路径和 currency（币种代码或路径）；有总额就写 limit，低于多少该提醒就写 lowAt。',
+        '- count：写 value 路径和 unit 单位文字；有总量就写 total。',
+        '- 想显示「剩余额度」：接口给的是已用量就 form: "used"，给的是剩余量就 form: "remaining"。',
+        '- 不要编造字段：示例里没有的就不要写；某个指标可能缺失就加 when，例如 {"exists": "$.seven_day.utilization"}。',
+        '- 最多 5 个备用地址、12 个指标；只允许 GET 和 https。',
+        '',
+        '最后加一句话，告诉我把上面的 JSON 粘贴到「额度查询 → 新增展示」，「服务」选「自定义…」后按「保存模板」，并说明它会以哪个套餐名出现。',
+      ].join('\n'),
     };
 
     const CSS = [
       '.dshq-root{position:absolute;inset:0;overflow:hidden;pointer-events:none;color:var(--dsw-alias-label-primary);font-family:inherit}',
       '.dshq-shell{position:absolute;right:0;display:flex;align-items:flex-start;pointer-events:none}',
       '.dshq-shell[data-expanded=true]{pointer-events:auto}',
-      '.dshq-panel{width:224px;transform:translateX(100%);transition:transform .22s ease;will-change:transform;position:relative;z-index:1}',
+      '.dshq-panel{width:236px;transform:translateX(100%);transition:transform .24s cubic-bezier(.2,.8,.2,1);will-change:transform;position:relative;z-index:1}',
       '.dshq-shell[data-expanded=true] .dshq-panel{transform:translateX(0)}',
       '.dshq-shell[data-dragging=true] .dshq-panel{transition:none}',
-      '.dshq-widget{width:100%;box-sizing:border-box;display:flex;flex-direction:column;gap:7px;padding:11px 12px;border:1px solid var(--dsw-alias-border-l1);border-right:0;border-radius:12px 0 0 12px;background:var(--dsw-alias-bg-overlay);box-shadow:0 10px 30px rgba(0,0,0,.18);cursor:pointer;user-select:none;transition:border-color .15s ease}',
-      '.dshq-widget:hover{border-color:var(--dsw-alias-border-l2)}',
-      '.dshq-head{display:flex;align-items:center;gap:6px;min-width:0}',
-      '.dshq-dot{width:6px;height:6px;border-radius:999px;background:var(--dsw-alias-state-idle-primary);flex:none}',
+      '.dshq-widget{width:100%;box-sizing:border-box;display:flex;flex-direction:column;gap:9px;padding:14px 14px 13px;border:0;border-radius:22px 0 0 22px;background:var(--dsw-alias-bg-overlay);box-shadow:-12px 18px 44px rgba(15,23,42,.16);cursor:pointer;user-select:none;transition:box-shadow .18s ease}',
+      '.dshq-widget:hover{box-shadow:-12px 22px 52px rgba(15,23,42,.2)}',
+      '.dshq-head{display:flex;align-items:center;gap:7px;min-width:0}',
+      '.dshq-dot{width:8px;height:8px;border-radius:999px;background:var(--dsw-alias-state-idle-primary);flex:none}',
       '.dshq-dot[data-level=ok]{background:var(--dsw-alias-state-success-primary)}',
       '.dshq-dot[data-level=warn]{background:var(--dsw-alias-state-warn-primary)}',
       '.dshq-dot[data-level=error]{background:var(--dsw-alias-state-error-primary)}',
-      '.dshq-title{font-size:12px;font-weight:600;letter-spacing:.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
+      '.dshq-title{font-size:12.5px;font-weight:650;letter-spacing:.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
       '.dshq-spacer{flex:1}',
-      '.dshq-refresh{display:inline-flex;align-items:center;justify-content:center;width:20px;height:20px;padding:0;border:0;border-radius:5px;background:transparent;color:var(--dsw-alias-label-secondary);cursor:pointer;flex:none}',
+      '.dshq-refresh{display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;padding:0;border:0;border-radius:9px;background:transparent;color:var(--dsw-alias-label-secondary);cursor:pointer;flex:none}',
       '.dshq-refresh:hover{background:var(--dsw-alias-bg-layer-2);color:var(--dsw-alias-label-primary)}',
-      '.dshq-refresh:focus-visible{outline:2px solid var(--dsw-alias-state-business-primary,var(--dsw-alias-label-primary));outline-offset:1px}',
+      '.dshq-refresh:focus-visible{outline:2px solid var(--dsw-static-blue-500,#3b82f6);outline-offset:1px}',
       '.dshq-refresh svg{display:block}',
       '.dshq-refresh[data-spinning=true] svg{animation:dshq-spin .8s linear infinite}',
       '@keyframes dshq-spin{to{transform:rotate(360deg)}}',
       '.dshq-caption{font-size:11px;line-height:1.1;color:var(--dsw-alias-label-secondary);margin-top:-3px}',
-      '.dshq-meter{display:flex;flex-direction:column;gap:4px}',
+      '.dshq-meter{display:flex;flex-direction:column;gap:6px}',
       '.dshq-meter-head{display:flex;align-items:baseline;justify-content:space-between;gap:8px}',
       '.dshq-label{font-size:11px;line-height:1;color:var(--dsw-alias-label-secondary)}',
-      '.dshq-pct{font-size:12px;font-weight:600;line-height:1;font-variant-numeric:tabular-nums}',
-      '.dshq-track{height:4px;border-radius:999px;overflow:hidden;background:var(--dsw-alias-bg-layer-2);background:color-mix(in srgb,var(--dsw-alias-label-primary) 12%,transparent)}',
-      '.dshq-fill{height:100%;border-radius:999px;background:var(--dsw-alias-brand-primary);background:var(--dsw-alias-state-business-primary,var(--dsw-alias-brand-primary));transition:width .35s ease}',
-      '.dshq-fill[data-level=warn]{background:var(--dsw-alias-state-warn-primary)}',
+      '.dshq-pct{font-size:13px;font-weight:650;line-height:1;font-variant-numeric:tabular-nums}',
+      '.dshq-track{height:7px;border-radius:999px;overflow:hidden;background:color-mix(in srgb,var(--dsw-alias-label-primary) 9%,transparent)}',
+      '.dshq-fill{height:100%;border-radius:999px;background:var(--dsw-static-blue-500,#3b82f6);transition:width .42s cubic-bezier(.2,.8,.2,1)}',
+      '.dshq-fill[data-level=warn]{background:var(--dsw-static-amber-500,#f59e0b)}',
       '.dshq-fill[data-level=danger]{background:var(--dsw-alias-state-error-primary)}',
       '.dshq-fill[data-level=idle]{background:var(--dsw-alias-state-idle-primary)}',
       '.dshq-foot{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:1px}',
       '.dshq-foot-text{font-size:11px;line-height:1.3;color:var(--dsw-alias-label-secondary);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
       '.dshq-foot-text[data-level=error]{color:var(--dsw-alias-state-error-primary)}',
-      '.dshq-foot-button{border:0;background:transparent;padding:0;font:inherit;font-size:11px;color:var(--dsw-alias-state-business-primary,var(--dsw-alias-brand-primary));cursor:pointer;flex:none}',
+      '.dshq-foot-button{border:0;background:transparent;padding:0;font:inherit;font-size:11px;color:var(--dsw-static-blue-500,#3b82f6);cursor:pointer;flex:none}',
       '.dshq-foot-button:hover{text-decoration:underline}',
-      '.dshq-foot-button:focus-visible{outline:2px solid var(--dsw-alias-state-business-primary,var(--dsw-alias-label-primary));outline-offset:2px;border-radius:3px}',
-      '.dshq-tab{position:relative;z-index:2;align-self:stretch;width:28px;box-sizing:border-box;display:flex;flex-direction:column;align-items:center;gap:8px;padding:10px 0;margin-left:-1px;border:1px solid var(--dsw-alias-border-l1);border-right:0;border-radius:10px 0 0 10px;background:var(--dsw-alias-bg-overlay);box-shadow:-4px 8px 22px rgba(0,0,0,.14);color:var(--dsw-alias-label-secondary);cursor:grab;touch-action:none;user-select:none;pointer-events:auto}',
+      '.dshq-foot-button:focus-visible{outline:2px solid var(--dsw-static-blue-500,#3b82f6);outline-offset:2px;border-radius:3px}',
+      '.dshq-tab{position:relative;z-index:2;align-self:stretch;width:32px;box-sizing:border-box;display:flex;flex-direction:column;align-items:center;gap:8px;padding:12px 0;margin-left:-1px;border:0;border-radius:16px 0 0 16px;background:var(--dsw-alias-bg-overlay);box-shadow:-8px 12px 30px rgba(15,23,42,.14);color:var(--dsw-alias-label-secondary);cursor:grab;touch-action:none;user-select:none;pointer-events:auto}',
       '.dshq-tab:active{cursor:grabbing}',
-      '.dshq-tab:focus-visible{outline:2px solid var(--dsw-alias-state-business-primary,var(--dsw-alias-label-primary));outline-offset:-2px}',
-      '.dshq-tab-dot{width:7px;height:7px;border-radius:999px;background:var(--dsw-alias-state-idle-primary);flex:none}',
+      '.dshq-tab:focus-visible{outline:2px solid var(--dsw-static-blue-500,#3b82f6);outline-offset:-2px}',
+      '.dshq-tab-dot{width:8px;height:8px;border-radius:999px;background:var(--dsw-alias-state-idle-primary);flex:none}',
       '.dshq-tab-dot[data-level=ok]{background:var(--dsw-alias-state-success-primary)}',
       '.dshq-tab-dot[data-level=warn]{background:var(--dsw-alias-state-warn-primary)}',
       '.dshq-tab-dot[data-level=error]{background:var(--dsw-alias-state-error-primary)}',
-      '.dshq-tab-grip{width:2px;height:16px;border-radius:2px;background:var(--dsw-alias-border-l2);flex:none}',
+      '.dshq-tab-grip{width:2px;height:16px;border-radius:2px;background:color-mix(in srgb,var(--dsw-alias-label-primary) 18%,transparent);flex:none}',
       '.dshq-tab-label{writing-mode:vertical-rl;text-orientation:mixed;font-size:11px;line-height:1.1;letter-spacing:.03em;white-space:nowrap;color:var(--dsw-alias-label-secondary);overflow:hidden;flex:0 1 auto;min-height:0}',
-      '.dshq-tab-pct{margin-top:auto;font-size:11px;font-weight:600;line-height:1;font-variant-numeric:tabular-nums;color:var(--dsw-alias-label-secondary);flex:none}',
+      '.dshq-tab-pct{margin-top:auto;font-size:11.5px;font-weight:650;line-height:1;font-variant-numeric:tabular-nums;color:var(--dsw-alias-label-secondary);flex:none}',
       '.dshq-tab-pct[data-level=warn]{color:var(--dsw-alias-state-warn-label,var(--dsw-alias-state-warn-primary))}',
       '.dshq-tab-pct[data-level=error]{color:var(--dsw-alias-state-error-primary)}',
       '.dshq-backdrop{position:absolute;inset:0;background:var(--dsw-alias-bg-mask-1,rgba(0,0,0,.32));pointer-events:auto}',
-      '.dshq-dialog{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:min(420px,calc(100vw - 28px));max-height:calc(100vh - 48px);overflow:auto;overscroll-behavior:contain;box-sizing:border-box;padding:16px;border:1px solid var(--dsw-alias-border-l1);border-radius:14px;background:var(--dsw-alias-bg-overlay);box-shadow:0 24px 64px rgba(0,0,0,.3);pointer-events:auto;display:flex;flex-direction:column;gap:11px}',
-      '.dshq-dialog-head{display:flex;align-items:flex-start;gap:10px}',
+      '.dshq-dialog{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:min(440px,calc(100vw - 28px));max-height:calc(100vh - 48px);overflow:hidden;overscroll-behavior:contain;box-sizing:border-box;padding:0;border:0;border-radius:22px;background:var(--dsw-alias-bg-overlay);box-shadow:0 28px 80px rgba(15,23,42,.3);pointer-events:auto;display:flex;flex-direction:column;gap:0}',
+      '.dshq-dialog-head{display:flex;align-items:flex-start;gap:10px;flex:none;padding:20px 20px 12px;box-shadow:inset 0 -1px 0 color-mix(in srgb,var(--dsw-alias-label-primary) 7%,transparent)}',
       '.dshq-dialog-headings{flex:1;min-width:0}',
-      '.dshq-dialog-title{margin:0;font-size:14px;font-weight:600;line-height:1.3}',
-      '.dshq-close{display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;padding:0;border:0;border-radius:6px;background:transparent;color:var(--dsw-alias-label-secondary);cursor:pointer;flex:none}',
-      '.dshq-close:hover{background:var(--dsw-alias-bg-layer-2);color:var(--dsw-alias-label-primary)}',
-      '.dshq-close:focus-visible{outline:2px solid var(--dsw-alias-state-business-primary,var(--dsw-alias-label-primary));outline-offset:1px}',
+      '.dshq-dialog-title{margin:0;font-size:15px;font-weight:650;line-height:1.3}',
+      '.dshq-close{display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;padding:0;border:0;border-radius:10px;background:var(--dsw-alias-bg-layer-2);color:var(--dsw-alias-label-secondary);cursor:pointer;flex:none}',
+      '.dshq-close:hover{color:var(--dsw-alias-label-primary)}',
+      '.dshq-close:focus-visible{outline:2px solid var(--dsw-static-blue-500,#3b82f6);outline-offset:1px}',
       '.dshq-section-head{display:flex;align-items:center;justify-content:space-between;gap:8px}',
-      '.dshq-section-title{font-size:11px;font-weight:600;color:var(--dsw-alias-label-secondary);letter-spacing:.02em}',
-      '.dshq-details{display:flex;flex-direction:column;gap:9px;padding:10px;border-radius:10px;background:var(--dsw-alias-bg-layer-1);background:color-mix(in srgb,var(--dsw-alias-label-primary) 5%,transparent)}',
+      '.dshq-section-title{font-size:11.5px;font-weight:650;color:var(--dsw-alias-label-secondary);letter-spacing:.02em}',
+      '.dshq-dialog-body{display:flex;flex:1 1 auto;flex-direction:column;gap:14px;padding:14px 20px 20px;overflow-y:auto;overscroll-behavior:contain;min-height:0;scrollbar-width:thin}',
+      '.dshq-dialog-body::-webkit-scrollbar{width:8px}',
+      '.dshq-dialog-body::-webkit-scrollbar-track{background:transparent}',
+      '.dshq-dialog-body::-webkit-scrollbar-thumb{background:color-mix(in srgb,var(--dsw-alias-label-primary) 16%,transparent);border-radius:999px}',
+      '.dshq-details{display:flex;flex-direction:column;gap:11px;padding:14px;border-radius:18px;background:var(--dsw-alias-bg-layer-2)}',
       '.dshq-details-head{display:flex;align-items:baseline;justify-content:space-between;gap:8px}',
-      '.dshq-details-title{font-size:11px;font-weight:600;color:var(--dsw-alias-label-secondary);letter-spacing:.02em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
+      '.dshq-details-title{font-size:11.5px;font-weight:650;color:var(--dsw-alias-label-secondary);letter-spacing:.02em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
       '.dshq-details-note{font-size:10.5px;color:var(--dsw-alias-label-secondary);flex:none}',
-      '.dshq-detail{display:flex;flex-direction:column;gap:4px}',
+      '.dshq-detail{display:flex;flex-direction:column;gap:6px}',
       '.dshq-detail-head{display:flex;align-items:baseline;justify-content:space-between;gap:8px}',
-      '.dshq-detail-label{font-size:11.5px;color:var(--dsw-alias-label-secondary)}',
-      '.dshq-detail-pct{font-size:12px;font-weight:600;font-variant-numeric:tabular-nums}',
-      '.dshq-detail-sub{font-size:11px;line-height:1.4;color:var(--dsw-alias-label-secondary);min-height:13px}',
-      '.dshq-entries{display:flex;flex-direction:column;gap:6px}',
-      '.dshq-entry-list{display:flex;flex-direction:column;gap:6px;max-height:168px;overflow-y:auto;overscroll-behavior:contain;padding-right:2px;scrollbar-width:thin}',
-      '.dshq-entry-list::-webkit-scrollbar{width:6px}',
-      '.dshq-entry-list::-webkit-scrollbar-track{background:transparent}',
-      '.dshq-entry-list::-webkit-scrollbar-thumb{background:var(--dsw-alias-border-l2);border-radius:999px}',
-      '.dshq-entry{display:flex;flex-direction:column;gap:5px;padding:8px 9px;border:1px solid var(--dsw-alias-border-l1);border-radius:10px;background:var(--dsw-alias-bg-layer-1)}',
-      '.dshq-entry[data-active=true]{border-color:var(--dsw-alias-border-l2);background:color-mix(in srgb,var(--dsw-alias-label-primary) 6%,transparent)}',
+      '.dshq-detail-label{font-size:12px;color:var(--dsw-alias-label-secondary)}',
+      '.dshq-detail-pct{font-size:13px;font-weight:650;font-variant-numeric:tabular-nums}',
+      '.dshq-detail-sub{font-size:11px;line-height:1.45;color:var(--dsw-alias-label-secondary);min-height:13px}',
+      '.dshq-entries{display:flex;flex-direction:column;gap:8px}',
+      '.dshq-entry-list{display:flex;flex-direction:column;gap:8px}',
+      '.dshq-entry{display:flex;flex-direction:column;gap:7px;padding:11px 12px;border:0;border-radius:16px;background:var(--dsw-alias-bg-layer-2)}',
+      '.dshq-entry[data-active=true]{background:color-mix(in srgb,var(--dsw-static-blue-500,#3b82f6) 10%,transparent)}',
       '.dshq-entry-head{display:flex;align-items:center;gap:6px;min-width:0}',
-      '.dshq-entry-name{font-size:12px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
+      '.dshq-entry-name{font-size:12px;font-weight:650;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
       '.dshq-entry-sub{font-size:11px;line-height:1.2;color:var(--dsw-alias-label-secondary);font-variant-numeric:tabular-nums;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
       '.dshq-entry-actions{display:flex;align-items:center;gap:6px;flex-wrap:wrap}',
       '.dshq-entry-note{font-size:10.5px;color:var(--dsw-alias-label-secondary)}',
-      '.dshq-badge{display:inline-flex;align-items:center;gap:4px;padding:1px 7px;border-radius:999px;font-size:10.5px;font-weight:600;color:var(--dsw-alias-label-primary);background:color-mix(in srgb,var(--dsw-alias-state-success-primary) 16%,transparent);flex:none}',
+      '.dshq-badge{display:inline-flex;align-items:center;gap:4px;padding:1px 8px;border-radius:999px;font-size:10.5px;font-weight:650;color:var(--dsw-alias-label-primary);background:color-mix(in srgb,var(--dsw-alias-state-success-primary) 16%,transparent);flex:none}',
       '.dshq-badge::before{content:"";width:5px;height:5px;border-radius:999px;background:var(--dsw-alias-state-success-primary)}',
-      '.dshq-mini{height:24px;padding:0 8px;border-radius:6px;border:1px solid var(--dsw-alias-border-l1);background:var(--dsw-alias-bg-layer-2);color:var(--dsw-alias-label-primary);font:inherit;font-size:11px;cursor:pointer;white-space:nowrap}',
-      '.dshq-mini:hover{border-color:var(--dsw-alias-border-l2)}',
-      '.dshq-mini:focus-visible{outline:2px solid var(--dsw-alias-state-business-primary,var(--dsw-alias-label-primary));outline-offset:1px}',
+      '.dshq-mini{height:26px;padding:0 10px;border-radius:999px;border:0;background:var(--dsw-alias-bg-layer-1);color:var(--dsw-alias-label-primary);font:inherit;font-size:11px;cursor:pointer;white-space:nowrap}',
+      '.dshq-mini:hover{background:color-mix(in srgb,var(--dsw-alias-label-primary) 7%,transparent)}',
+      '.dshq-mini:focus-visible{outline:2px solid var(--dsw-static-blue-500,#3b82f6);outline-offset:2px}',
       '.dshq-mini[data-variant=danger]{color:var(--dsw-alias-state-error-primary)}',
       '.dshq-mini:disabled{opacity:.55;cursor:default}',
-      '.dshq-form{display:flex;flex-direction:column;gap:9px;padding-top:9px;border-top:1px solid var(--dsw-alias-border-l1)}',
-      '.dshq-field{display:flex;flex-direction:column;gap:5px}',
+      '.dshq-badge[data-tone=default]{background:color-mix(in srgb,var(--dsw-static-blue-500,#3b82f6) 14%,transparent);color:var(--dsw-static-blue-500,#3b82f6)}',
+      '.dshq-badge[data-tone=default]::before{background:var(--dsw-static-blue-500,#3b82f6)}',
+      '.dshq-badge[data-tone=sub]{background:color-mix(in srgb,var(--dsw-alias-state-warn-primary) 16%,transparent);color:var(--dsw-alias-state-warn-label,var(--dsw-alias-state-warn-primary))}',
+      '.dshq-badge[data-tone=sub]::before{background:var(--dsw-alias-state-warn-primary)}',
+      '.dshq-mini[data-active=true]{color:var(--dsw-static-blue-500,#3b82f6);background:color-mix(in srgb,var(--dsw-static-blue-500,#3b82f6) 13%,transparent)}',
+      '.dshq-target-row{display:flex;flex-wrap:wrap;gap:6px}',
+      '.dshq-form{display:flex;flex-direction:column;gap:11px;padding-top:12px;border-top:0}',
+      '.dshq-field{display:flex;flex-direction:column;gap:6px}',
       '.dshq-field-row{display:flex;gap:8px;align-items:flex-start}',
       '.dshq-field-row>.dshq-field{flex:1 1 0;min-width:0}',
-      '.dshq-field-label{font-size:11.5px;font-weight:600}',
-      '.dshq-input{width:100%;box-sizing:border-box;height:32px;padding:0 9px;border:1px solid var(--dsw-alias-border-l2);border-radius:8px;background:var(--dsw-alias-bg-layer-1);color:var(--dsw-alias-label-primary);font:inherit;font-size:12.5px;outline:none}',
-      '.dshq-input:focus{border-color:var(--dsw-alias-state-business-primary,var(--dsw-alias-brand-primary));box-shadow:0 0 0 2px color-mix(in srgb,var(--dsw-alias-state-business-primary,var(--dsw-alias-brand-primary)) 25%,transparent)}',
+      '.dshq-field-label{font-size:11.5px;font-weight:650}',
+      '.dshq-input{width:100%;box-sizing:border-box;height:36px;padding:0 12px;border:0;border-radius:12px;background:var(--dsw-alias-bg-layer-2);color:var(--dsw-alias-label-primary);font:inherit;font-size:12.5px;outline:none}',
+      '.dshq-input:focus{box-shadow:0 0 0 2px color-mix(in srgb,var(--dsw-static-blue-500,#3b82f6) 30%,transparent)}',
       '.dshq-input::placeholder{color:var(--dsw-alias-label-secondary);opacity:.75}',
-      '.dshq-select{width:100%;box-sizing:border-box;height:32px;padding:0 9px;border:1px solid var(--dsw-alias-border-l2);border-radius:8px;background:var(--dsw-alias-bg-layer-1);color:var(--dsw-alias-label-primary);font:inherit;font-size:12.5px;outline:none}',
-      '.dshq-select:focus{border-color:var(--dsw-alias-state-business-primary,var(--dsw-alias-brand-primary));box-shadow:0 0 0 2px color-mix(in srgb,var(--dsw-alias-state-business-primary,var(--dsw-alias-brand-primary)) 25%,transparent)}',
+      '.dshq-select{width:100%;box-sizing:border-box;height:36px;padding:0 12px;border:0;border-radius:12px;background:var(--dsw-alias-bg-layer-2);color:var(--dsw-alias-label-primary);font:inherit;font-size:12.5px;outline:none}',
+      '.dshq-select:focus{box-shadow:0 0 0 2px color-mix(in srgb,var(--dsw-static-blue-500,#3b82f6) 30%,transparent)}',
       '.dshq-input-mono{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:11.5px}',
-      '.dshq-reveal{display:flex;flex-direction:column;gap:5px;padding:9px;border:1px solid var(--dsw-alias-border-l1);border-radius:10px;background:var(--dsw-alias-bg-layer-1)}',
+      '.dshq-textarea{height:auto;min-height:110px;padding:10px 12px;line-height:1.55;resize:vertical}',
+      '.dshq-select-inline{width:auto;max-width:170px;height:28px;font-size:11.5px;border-radius:999px;padding:0 8px}',
+      '.dshq-prompt{position:absolute;inset:0;z-index:3;display:flex;flex-direction:column;gap:10px;padding:20px;border-radius:inherit;background:var(--dsw-alias-bg-overlay)}',
+      '.dshq-prompt-head{display:flex;align-items:center;gap:10px;flex:none}',
+      '.dshq-prompt-head .dshq-section-title{flex:1;min-width:0}',
+      '.dshq-prompt-text{flex:1 1 auto;min-height:0;resize:none}',
+      '.dshq-reveal{display:flex;flex-direction:column;gap:7px;padding:12px;border:0;border-radius:16px;background:var(--dsw-alias-bg-layer-2)}',
       '.dshq-reveal-row{display:flex;align-items:center;gap:6px}',
       '.dshq-hint{margin:0;font-size:11px;line-height:1.45;color:var(--dsw-alias-label-secondary)}',
       '.dshq-message{margin:0;font-size:11.5px;line-height:1.4;color:var(--dsw-alias-state-error-primary)}',
@@ -326,15 +517,15 @@ window.__ModuleLoader__.load({
       '.dshq-message[data-kind=success]{color:var(--dsw-alias-state-success-primary)}',
       '.dshq-actions{display:flex;align-items:center;gap:8px;margin-top:1px}',
       '.dshq-actions-spacer{flex:1}',
-      '.dshq-btn{height:30px;padding:0 12px;border-radius:8px;border:1px solid var(--dsw-alias-border-l1);background:var(--dsw-alias-bg-layer-2);color:var(--dsw-alias-label-primary);font:inherit;font-size:12px;font-weight:500;cursor:pointer;white-space:nowrap}',
-      '.dshq-btn:hover{border-color:var(--dsw-alias-border-l2)}',
-      '.dshq-btn:focus-visible{outline:2px solid var(--dsw-alias-state-business-primary,var(--dsw-alias-label-primary));outline-offset:2px}',
-      '.dshq-btn[data-variant=primary]{background:var(--dsw-alias-brand-primary);border-color:var(--dsw-alias-brand-primary);color:var(--dsw-alias-label-primary-foreground,var(--dsw-alias-bg-base))}',
-      '.dshq-btn[data-variant=primary]:hover{filter:brightness(1.06)}',
+      '.dshq-btn{height:34px;padding:0 14px;border-radius:999px;border:0;background:var(--dsw-alias-bg-layer-2);color:var(--dsw-alias-label-primary);font:inherit;font-size:12px;font-weight:600;cursor:pointer;white-space:nowrap}',
+      '.dshq-btn:hover{background:color-mix(in srgb,var(--dsw-alias-label-primary) 8%,transparent)}',
+      '.dshq-btn:focus-visible{outline:2px solid var(--dsw-static-blue-500,#3b82f6);outline-offset:2px}',
+      '.dshq-btn[data-variant=primary]{background:color-mix(in srgb,var(--dsw-static-blue-500,#3b82f6) 15%,transparent);color:var(--dsw-static-blue-500,#3b82f6)}',
+      '.dshq-btn[data-variant=primary]:hover{background:color-mix(in srgb,var(--dsw-static-blue-500,#3b82f6) 21%,transparent)}',
       '.dshq-btn:disabled{opacity:.55;cursor:default}',
-      '.dshq-link{font-size:11.5px;color:var(--dsw-alias-state-business-primary,var(--dsw-alias-brand-primary));text-decoration:none;align-self:flex-start}',
+      '.dshq-link{font-size:11.5px;color:var(--dsw-static-blue-500,#3b82f6);text-decoration:none;align-self:flex-start}',
       '.dshq-link:hover{text-decoration:underline}',
-      '.dshq-link:focus-visible{outline:2px solid var(--dsw-alias-state-business-primary,var(--dsw-alias-label-primary));outline-offset:2px;border-radius:3px}',
+      '.dshq-link:focus-visible{outline:2px solid var(--dsw-static-blue-500,#3b82f6);outline-offset:2px;border-radius:3px}',
       '@media (prefers-reduced-motion: reduce){.dshq-fill{transition:none}.dshq-panel{transition:none}.dshq-refresh[data-spinning=true] svg{animation:none}}',
     ].join('\n');
 
@@ -345,21 +536,26 @@ window.__ModuleLoader__.load({
       return Math.min(100, Math.max(0, percent));
     }
 
-    function windowsOf(providerId) {
-      return PROVIDER_WINDOWS[providerId] || ['rolling', 'weekly', 'monthly'];
+    function providerOf(providers, providerId) {
+      if (!Array.isArray(providers) || typeof providerId !== 'string') return undefined;
+      return providers.find((item) => item.id === providerId);
     }
 
-    function providerName(t, providerId) {
+    /** A plan's display name: the translated built-in name, else the template's. */
+    function providerName(t, providerId, providers) {
+      if (typeof providerId !== 'string' || providerId === '') return t('quota');
       const key = PROVIDER_NAME_KEY[providerId];
-      if (key === undefined) return t('quota');
-      return t(key);
+      if (key !== undefined) return t(key);
+      const template = providerOf(providers, providerId);
+      if (template && typeof template.label === 'string' && template.label !== '') return template.label;
+      return providerId;
     }
 
     /** The name a saved entry shows: its own name, else its plan's name. */
-    function entryName(t, entry) {
+    function entryName(t, entry, providers) {
       if (entry === undefined) return t('quota');
       const name = typeof entry.name === 'string' ? entry.name.trim() : '';
-      return name === '' ? providerName(t, entry.provider) : name;
+      return name === '' ? providerName(t, entry.provider, providers) : name;
     }
 
     /**
@@ -378,17 +574,82 @@ window.__ModuleLoader__.load({
       return text;
     }
 
-    function levelOf(meter) {
-      if (!meter) return 'ok';
-      if (meter.limited || meter.percent >= 100) return 'danger';
-      if (meter.percent >= 80) return 'warn';
-      return 'ok';
+    /** The label of one meter: its own, else the translated window length. */
+    function meterLabel(t, meter) {
+      if (meter === undefined) return '';
+      if (typeof meter.label === 'string' && meter.label !== '') return meter.label;
+      const key = PERIOD_LABEL_KEY[meter.period];
+      if (key !== undefined) return t(key);
+      return typeof meter.period === 'string' && meter.period !== '' ? meter.period : t('usageLabel');
     }
 
-    function worstLevel(usage, windows) {
+    function moneyText(amount, currency) {
+      if (!Number.isFinite(amount)) return '--';
+      const symbol = CURRENCY_SYMBOL[currency];
+      const digits = Math.abs(amount) >= 100 ? 0 : 2;
+      let text;
+      try {
+        text = amount.toLocaleString(undefined, { minimumFractionDigits: digits, maximumFractionDigits: digits });
+      } catch (cause) {
+        text = amount.toFixed(digits);
+      }
+      return symbol === undefined ? text + ' ' + currency : symbol + text;
+    }
+
+    function countText(value, unit) {
+      if (!Number.isFinite(value)) return '--';
+      let text;
+      try {
+        text = value.toLocaleString();
+      } catch (cause) {
+        text = String(value);
+      }
+      return unit === undefined ? text : text + ' ' + unit;
+    }
+
+    /** The figure a meter shows, in its own terms. */
+    function meterText(meter) {
+      if (meter === undefined || meter.kind === undefined) return '--';
+      if (meter.kind === 'money') return Number.isFinite(meter.amount) ? moneyText(meter.amount, meter.currency) : '--';
+      if (meter.kind === 'count') {
+        if (!Number.isFinite(meter.value)) return '--';
+        const value = countText(meter.value, meter.unit);
+        return meter.total === undefined ? value : value + ' / ' + countText(meter.total, meter.unit);
+      }
+      if (!Number.isFinite(meter.used)) return '--';
+      return percentValueText(clampPercent(meter.used * 100));
+    }
+
+    /** How full a meter's track is, 0..100; a meter without a total draws empty. */
+    function fillPercent(meter) {
+      if (meter === undefined) return 0;
+      if (meter.kind === 'money') {
+        if (!Number.isFinite(meter.limit) || meter.limit <= 0) return 0;
+        return clampPercent((meter.amount / meter.limit) * 100);
+      }
+      if (meter.kind === 'count') {
+        if (!Number.isFinite(meter.total) || meter.total <= 0) return 0;
+        return clampPercent((meter.value / meter.total) * 100);
+      }
+      return clampPercent((meter.used || 0) * 100);
+    }
+
+    function levelOf(meter) {
+      if (!meter) return 'ok';
+      if (meter.level === 'danger' || meter.level === 'warn' || meter.level === 'ok') return meter.level;
+      if (meter.kind === 'money') return meter.amount <= 0 ? 'danger' : 'ok';
+      if (meter.kind === 'count') {
+        return meter.total !== undefined && meter.value >= meter.total ? 'danger' : 'ok';
+      }
+      if (meter.limited || (meter.used || 0) >= 1) return 'danger';
+      return (meter.used || 0) >= 0.8 ? 'warn' : 'ok';
+    }
+
+    /** The worst state across the shown meters, for the card and the handle. */
+    function worstLevel(meters) {
       let level = 'ok';
-      for (const key of windows) {
-        const current = levelOf(usage && usage[key]);
+      for (const meter of Array.isArray(meters) ? meters : []) {
+        const current = levelOf(meter);
         if (current === 'danger') return 'error';
         if (current === 'warn') level = 'warn';
       }
@@ -402,35 +663,37 @@ window.__ModuleLoader__.load({
       return Math.round(percent) + '%';
     }
 
-    function percentText(meter) {
-      if (!meter) return '--';
-      return percentValueText(clampPercent(meter.percent));
-    }
-
-    /** The most-used window, shown on the collapsed handle as an at-a-glance figure. */
-    function maxPercent(usage, windows) {
+    /** The highest used ratio, which is what the collapsed handle shows. */
+    function peakPercent(meters) {
       let highest;
-      for (const key of windows) {
-        const meter = usage && usage[key];
-        if (!meter) continue;
-        const value = clampPercent(meter.percent);
+      for (const meter of Array.isArray(meters) ? meters : []) {
+        if (meter.kind !== 'ratio') continue;
+        const value = clampPercent((meter.used || 0) * 100);
         highest = highest === undefined ? value : Math.max(highest, value);
       }
       return highest;
     }
 
-    /** The meters carried by a successful `/usage` response, with its fetch time. */
+    /** The meters a successful `/usage` response carries, with its fetch time. */
     function usageOf(response) {
       if (!response || response.ok !== true) return undefined;
-      const meters = response.usage;
-      if (meters === null || typeof meters !== 'object') return undefined;
-      return Object.assign({}, meters, { fetchedAt: response.fetchedAt });
+      if (!Array.isArray(response.meters) || response.meters.length === 0) return undefined;
+      return { meters: response.meters, fetchedAt: response.fetchedAt };
     }
 
-    function summaryValues(t, usage, windows) {
-      return windows
-        .map((key) => t(WINDOW_LABEL_KEY[key]) + ' ' + percentText(usage && usage[key]))
-        .join(t('listSeparator'));
+    function summaryValues(t, usage) {
+      if (usage === undefined) return '';
+      return usage.meters.map((meter) => meterLabel(t, meter) + ' ' + meterText(meter)).join(t('listSeparator'));
+    }
+
+    /**
+     * The template prompt is copied and pasted verbatim, so it is read from the
+     * dictionary directly instead of going through the interpolating `t`, whose
+     * `{...}` placeholders appear in the JSON the prompt contains.
+     */
+    function promptOf(locale) {
+      const dict = String(locale || '').toLowerCase().startsWith('zh') ? ZH : EN;
+      return dict.promptText;
     }
 
     function formatClock(ms, locale) {
@@ -475,6 +738,18 @@ window.__ModuleLoader__.load({
           return t('errUpstream', { status: String(error.status || '') });
         case 'invalid-response':
           return t('errInvalidResponse');
+        case 'no-template':
+          return t('errNoTemplate');
+        case 'bad-template':
+          return t('errBadTemplate', { detail: String((error && error.detail) || '') });
+        case 'bad-json':
+          return t('errBadJson');
+        case 'template-missing':
+          return t('errTemplateMissing');
+        case 'template-too-large':
+          return t('errTemplateTooLarge');
+        case 'template-in-use':
+          return t('errTemplateInUse', { count: String((error && error.detail) || '') });
         case 'unknown-provider':
           return t('errUnknownProvider');
         case 'read-only-entry':
@@ -491,6 +766,21 @@ window.__ModuleLoader__.load({
           return t('storeFailed');
         case 'key-too-long':
           return t('keyTooLong');
+        case 'no-config-editor':
+          return t('errNoConfigEditor');
+        case 'unknown-target':
+          return t('errUnknownTarget');
+        case 'missing-model':
+          return t('errMissingModel');
+        case 'no-default-entry':
+          return t('errNoDefaultEntry');
+        case 'no-preset':
+          return t('errNoPreset');
+        case 'no-subagent-tool':
+          return t('errNoSubagentTool');
+        case 'config-error':
+        case 'no-llm':
+          return t('errConfig');
         default:
           return t('errUnknown');
       }
@@ -752,19 +1042,41 @@ window.__ModuleLoader__.load({
       return { entries, view, pending, refresh, applyEntries, lastStart };
     }
 
+    /**
+     * The plans the Host can read: the shipped templates plus whatever the user
+     * saved. The page keeps no provider list of its own, so a custom template
+     * appears in the selector the moment it is saved.
+     */
+    function useProviders() {
+      const [state, setState] = React.useState(undefined);
+      const refresh = React.useCallback(async () => {
+        try {
+          const result = await getJson('/providers');
+          if (result && result.ok === true) setState(result);
+        } catch (cause) {
+          // Without the list the dialog still shows the plans it ships with.
+        }
+      }, []);
+      React.useEffect(() => {
+        void refresh();
+      }, [refresh]);
+      return { state, refresh };
+    }
+
     // ------------------------------------------------------------ presentation
 
     function MeterRow(props) {
       const meter = props.meter;
       const level = levelOf(meter);
+      const label = props.label === undefined ? meterLabel(props.t, meter) : props.label;
       return h(
         'div',
         { className: 'dshq-meter' },
         h(
           'div',
           { className: 'dshq-meter-head' },
-          h('span', { className: 'dshq-label' }, props.label),
-          h('span', { className: 'dshq-pct' }, percentText(meter)),
+          h('span', { className: 'dshq-label' }, label),
+          h('span', { className: 'dshq-pct', 'data-kind': meter ? meter.kind : undefined }, meterText(meter)),
         ),
         h(
           'div',
@@ -772,7 +1084,7 @@ window.__ModuleLoader__.load({
           h('div', {
             className: 'dshq-fill',
             'data-level': level,
-            style: { width: (meter ? clampPercent(meter.percent) : 0) + '%' },
+            style: { width: fillPercent(meter) + '%' },
           }),
         ),
       );
@@ -781,17 +1093,21 @@ window.__ModuleLoader__.load({
     function DetailRow(props) {
       const meter = props.meter;
       const level = levelOf(meter);
+      const label = props.label === undefined ? meterLabel(props.t, meter) : props.label;
       const notes = [];
       if (meter && meter.limited) notes.push(props.t('limited'));
-      if (meter && meter.resetsAt) notes.push(props.t('resetAt', { time: formatReset(meter.resetsAt, props.locale) }));
+      if (meter && meter.resetAt) notes.push(props.t('resetAt', { time: formatReset(meter.resetAt, props.locale) }));
+      if (meter && meter.detail) {
+        for (const [key, value] of Object.entries(meter.detail)) notes.push(key + ' ' + value);
+      }
       return h(
         'div',
         { className: 'dshq-detail' },
         h(
           'div',
           { className: 'dshq-detail-head' },
-          h('span', { className: 'dshq-detail-label' }, props.label),
-          h('span', { className: 'dshq-detail-pct' }, percentText(meter)),
+          h('span', { className: 'dshq-detail-label' }, label),
+          h('span', { className: 'dshq-detail-pct', 'data-kind': meter ? meter.kind : undefined }, meterText(meter)),
         ),
         h(
           'div',
@@ -799,7 +1115,7 @@ window.__ModuleLoader__.load({
           h('div', {
             className: 'dshq-fill',
             'data-level': level,
-            style: { width: (meter ? clampPercent(meter.percent) : 0) + '%' },
+            style: { width: fillPercent(meter) + '%' },
           }),
         ),
         h('div', { className: 'dshq-detail-sub' }, notes.join(' · ')),
@@ -850,7 +1166,7 @@ window.__ModuleLoader__.load({
       const [formProvider, setFormProvider] = React.useState(() => {
         const list = Array.isArray(props.entries) ? props.entries : [];
         const entry = list.find((item) => item.id === props.active);
-        return entry ? entry.provider : PROVIDER_IDS[0];
+        return entry ? entry.provider : FALLBACK_PROVIDER_IDS[0];
       });
       const [name, setName] = React.useState('');
       const [apiKey, setApiKey] = React.useState('');
@@ -863,7 +1179,31 @@ window.__ModuleLoader__.load({
       const keyRef = React.useRef(null);
       const formRef = React.useRef(null);
       const revealRef = React.useRef(null);
+      const defaultRef = React.useRef(null);
+      const defaultModelRef = React.useRef(null);
+      const [catalog, setCatalog] = React.useState(undefined);
+      const [defaultEditor, setDefaultEditor] = React.useState(undefined);
+      const [defaultMessage, setDefaultMessage] = React.useState(undefined);
       const busyAny = busy !== undefined;
+
+      // The plan list comes from the Host, so a saved custom template appears in
+      // the selector without a reload.
+      const providerState = useProviders();
+      const providerList =
+        providerState.state && Array.isArray(providerState.state.providers)
+          ? providerState.state.providers
+          : undefined;
+      const providerIds =
+        providerList === undefined || providerList.length === 0
+          ? FALLBACK_PROVIDER_IDS
+          : providerList.map((item) => item.id);
+      const customPlans = providerList === undefined ? [] : providerList.filter((item) => item.builtin !== true);
+      const [templateText, setTemplateText] = React.useState('');
+      const [templateMessage, setTemplateMessage] = React.useState(undefined);
+      const [templateId, setTemplateId] = React.useState('');
+      const [promptOpen, setPromptOpen] = React.useState(false);
+      const [promptCopied, setPromptCopied] = React.useState(false);
+      const promptRef = React.useRef(null);
 
       React.useEffect(() => {
         const timer = window.setTimeout(() => {
@@ -872,6 +1212,20 @@ window.__ModuleLoader__.load({
           else if (dialogRef.current) dialogRef.current.focus();
         }, 0);
         return () => window.clearTimeout(timer);
+      }, []);
+
+      // The catalog carries the plan's adapter routes, their models, and the
+      // defaults already configured in this profile.
+      React.useEffect(() => {
+        let cancelled = false;
+        (async () => {
+          const result = await getJson('/models');
+          if (cancelled) return;
+          if (result && result.ok === true) setCatalog(result);
+        })();
+        return () => {
+          cancelled = true;
+        };
       }, []);
 
       React.useEffect(() => {
@@ -932,11 +1286,79 @@ window.__ModuleLoader__.load({
         }, 0);
       };
 
+      const defaults = catalog && catalog.defaults ? catalog.defaults : undefined;
+
+      const samePlan = (providerId, plan) =>
+        typeof providerId === 'string' && (providerId === plan || providerId.startsWith(plan + '-'));
+
+      const planGroups = (plan) => {
+        const groups = catalog && catalog.plans ? catalog.plans[plan] : undefined;
+        if (!Array.isArray(groups)) return [];
+        return groups.filter((group) => Array.isArray(group.models) && group.models.length > 0);
+      };
+
+      const startDefault = (entry) => {
+        const plan = entry.provider;
+        const groups = planGroups(plan);
+        const current = defaults && defaults.sub && samePlan(defaults.sub.provider, plan)
+          ? defaults.sub
+          : defaults && defaults.main && samePlan(defaults.main.provider, plan)
+            ? defaults.main
+            : undefined;
+        let provider = groups.length > 0 ? groups[0].provider : '';
+        let model = groups.length > 0 && groups[0].models.length > 0 ? groups[0].models[0].id : '';
+        if (current) {
+          const group = groups.find((candidate) => candidate.provider === current.provider);
+          if (group && group.models.some((item) => item.id === current.model)) {
+            provider = current.provider;
+            model = current.model;
+          }
+        }
+        const target = defaults && defaults.sub && samePlan(defaults.sub.provider, plan) ? 'sub' : 'main';
+        setDefaultEditor({ plan, provider, model, target });
+        setDefaultMessage(undefined);
+        window.setTimeout(() => {
+          if (defaultRef.current) defaultRef.current.scrollIntoView({ block: 'nearest' });
+          if (defaultModelRef.current) defaultModelRef.current.focus();
+        }, 0);
+      };
+
+      const submitDefault = async (event) => {
+        if (event) event.preventDefault();
+        if (!defaultEditor) return;
+        if (defaultEditor.provider === '' || defaultEditor.model === '') {
+          setDefaultMessage({ kind: 'error', text: t('defaultNoModels') });
+          return;
+        }
+        setBusy({ action: 'default' });
+        setDefaultMessage(undefined);
+        try {
+          const result = await postJson('/default-model', {
+            target: defaultEditor.target,
+            provider: defaultEditor.provider,
+            model: defaultEditor.model,
+          });
+          if (!result || result.ok !== true) {
+            setDefaultMessage({ kind: 'error', text: errorText(result, t) });
+            return;
+          }
+          setCatalog((previous) => (previous ? { ...previous, defaults: result.defaults } : previous));
+          setDefaultMessage({
+            kind: 'success',
+            text: defaultEditor.target === 'main' ? t('defaultSavedMain') : t('defaultSavedSub'),
+          });
+        } catch (cause) {
+          setDefaultMessage({ kind: 'error', text: t('errConfig') });
+        } finally {
+          setBusy(undefined);
+        }
+      };
+
       const startCreate = (providerId) => {
         const fallback =
           providerId ||
           (entries && entries.find((entry) => entry.id === active)?.provider) ||
-          PROVIDER_IDS[0];
+          FALLBACK_PROVIDER_IDS[0];
         setEditingId(undefined);
         setFormProvider(fallback);
         setName('');
@@ -998,6 +1420,74 @@ window.__ModuleLoader__.load({
         }
       };
 
+      const templateDraft = () => {
+        const text = templateText.trim();
+        return text === '' ? undefined : text;
+      };
+
+      const saveTemplateDraft = async () => {
+        const text = templateDraft();
+        if (text === undefined) return;
+        setTemplateMessage({ kind: 'info', text: t('saving') });
+        try {
+          const result = await postJson('/template', { json: text });
+          if (!result || result.ok !== true) {
+            setTemplateMessage({ kind: 'error', text: errorText(result, t) });
+            return;
+          }
+          // The form switches to the new plan, so the confirmation belongs on the
+          // form's own message line rather than inside the editor that closes.
+          setTemplateMessage(undefined);
+          setMessage({ kind: 'success', text: t('templateSaved', { id: result.id }) });
+          setFormProvider(result.id);
+          await providerState.refresh();
+        } catch (cause) {
+          setTemplateMessage({ kind: 'error', text: t('errUnavailable') });
+        }
+      };
+
+      const testTemplateDraft = async () => {
+        const text = templateDraft();
+        if (text === undefined) return;
+        setTemplateMessage({ kind: 'info', text: t('testing') });
+        try {
+          const result = await postJson('/template-test', { json: text, entry: active });
+          if (!result || result.ok !== true) {
+            setTemplateMessage({ kind: 'error', text: errorText(result, t) });
+            return;
+          }
+          const probe = usageOf(result);
+          setTemplateMessage({
+            kind: 'success',
+            text: probe === undefined ? t('testEmpty') : t('testOk', { values: summaryValues(t, probe) }),
+          });
+        } catch (cause) {
+          setTemplateMessage({ kind: 'error', text: t('errUnavailable') });
+        }
+      };
+
+      const removeTemplate = async () => {
+        if (templateId === '') return;
+        setTemplateMessage(undefined);
+        try {
+          const result = await postJson('/template-clear', { id: templateId });
+          if (!result || result.ok !== true) {
+            setTemplateMessage({ kind: 'error', text: errorText(result, t) });
+            return;
+          }
+          setTemplateMessage({ kind: 'success', text: t('templateRemoved', { id: templateId }) });
+          setTemplateId('');
+          await providerState.refresh();
+        } catch (cause) {
+          setTemplateMessage({ kind: 'error', text: t('errUnavailable') });
+        }
+      };
+
+      const copyPrompt = async () => {
+        const copied = await writeClipboard(promptOf(props.locale));
+        setPromptCopied(copied === true);
+      };
+
       const copy = async (entry) => {
         setBusy({ action: 'copy', id: entry.id });
         setConfirming(undefined);
@@ -1009,7 +1499,7 @@ window.__ModuleLoader__.load({
             return;
           }
           const copied = await writeClipboard(result.apiKey);
-          const label = entryName(t, entry);
+          const label = entryName(t, entry, providerList);
           if (copied) {
             setRevealed(undefined);
             setMessage({ kind: 'success', text: t('copied', { name: label }) });
@@ -1041,7 +1531,7 @@ window.__ModuleLoader__.load({
           }
           const nextEntries = result.state && Array.isArray(result.state.entries) ? result.state.entries : entries;
           setRevealed(undefined);
-          setMessage({ kind: 'success', text: t('removed', { name: entryName(t, entry) }) });
+          setMessage({ kind: 'success', text: t('removed', { name: entryName(t, entry, providerList) }) });
           if (editingId === entry.id) {
             setEditingId(undefined);
             setName('');
@@ -1057,26 +1547,71 @@ window.__ModuleLoader__.load({
       };
 
       const activeEntry = entries === undefined ? undefined : entries.find((entry) => entry.id === active);
-      const display = entryName(t, activeEntry);
+      const customMode = formProvider === CUSTOM_PLAN;
+      const activePlan = providerOf(providerList, activeEntry && activeEntry.provider);
+      const display = entryName(t, activeEntry, providerList);
       const current = props.view && props.view.entryId === active ? props.view : undefined;
       const usage = current ? current.usage : undefined;
       const usageError = current && current.error && current.error.code !== 'not-configured' ? current.error : undefined;
-      const windows = windowsOf(activeEntry && activeEntry.provider);
+      // A plan with no reading yet still shows its declared meters, so the card
+      // keeps its shape and every row reads "--".
+      const planMeters = activePlan && Array.isArray(activePlan.meters) ? activePlan.meters : [];
+      const formPlan = providerOf(providerList, formProvider);
+      const formPlaceholderKey = PROVIDER_PLACEHOLDER_KEY[formProvider];
+      const formPlaceholder =
+        formPlaceholderKey !== undefined
+          ? t(formPlaceholderKey)
+          : formPlan && typeof formPlan.placeholder === 'string' && formPlan.placeholder !== ''
+            ? formPlan.placeholder
+            : t('placeholderGeneric');
+      const formHintKey = PROVIDER_HINT_KEY[formProvider];
+      const formHint =
+        formHintKey !== undefined
+          ? t(formHintKey)
+          : formPlan && typeof formPlan.hint === 'string' && formPlan.hint !== ''
+            ? formPlan.hint
+            : t('hintGeneric');
+      const consoleUrl = formPlan && typeof formPlan.consoleUrl === 'string' ? formPlan.consoleUrl : undefined;
+      const defaultGroups = defaultEditor ? planGroups(defaultEditor.plan) : [];
 
       const renderEntry = (entry) => {
         const isActive = entry.id === active;
         const stored = entry.source === 'stored';
         const custom = typeof entry.name === 'string' && entry.name.trim() !== '';
-        const meta = custom ? t('typeName', { plan: providerName(t, entry.provider), key: entry.masked }) : entry.masked;
+        const meta = custom ? t('typeName', { plan: providerName(t, entry.provider, providerList), key: entry.masked }) : entry.masked;
         const copying = busy && busy.action === 'copy' && busy.id === entry.id;
+        const isMainDefault = defaults && defaults.main && samePlan(defaults.main.provider, entry.provider);
+        const isSubDefault = defaults && defaults.sub && samePlan(defaults.sub.provider, entry.provider);
         return h(
           'div',
           { key: entry.id, className: 'dshq-entry', 'data-active': isActive ? 'true' : 'false' },
           h(
             'div',
             { className: 'dshq-entry-head' },
-            h('span', { className: 'dshq-entry-name', title: entryName(t, entry) }, entryName(t, entry)),
+            h('span', { className: 'dshq-entry-name', title: entryName(t, entry, providerList) }, entryName(t, entry, providerList)),
             isActive ? h('span', { className: 'dshq-badge' }, t('activeBadge')) : null,
+            isMainDefault
+              ? h(
+                  'span',
+                  {
+                    className: 'dshq-badge',
+                    'data-tone': 'default',
+                    title: defaults.main.provider + ' / ' + defaults.main.model,
+                  },
+                  t('defaultBadge'),
+                )
+              : null,
+            isSubDefault
+              ? h(
+                  'span',
+                  {
+                    className: 'dshq-badge',
+                    'data-tone': 'sub',
+                    title: defaults.sub.provider + ' / ' + defaults.sub.model,
+                  },
+                  t('subDefaultBadge'),
+                )
+              : null,
           ),
           h('div', { className: 'dshq-entry-sub' }, meta),
           h(
@@ -1094,6 +1629,13 @@ window.__ModuleLoader__.load({
                   'button',
                   { type: 'button', className: 'dshq-mini', onClick: () => copy(entry), disabled: busyAny },
                   copying ? t('copying') : t('copyKey'),
+                )
+              : null,
+            stored
+              ? h(
+                  'button',
+                  { type: 'button', className: 'dshq-mini', onClick: () => startDefault(entry), disabled: busyAny },
+                  t('defaultModel'),
                 )
               : null,
             stored
@@ -1144,6 +1686,7 @@ window.__ModuleLoader__.load({
             ),
             h('button', { type: 'button', className: 'dshq-close', 'aria-label': t('close'), onClick: props.onClose }, h(CloseIcon)),
           ),
+          h('div', { className: 'dshq-dialog-body' },
           h(
             'div',
             { className: 'dshq-details' },
@@ -1152,14 +1695,13 @@ window.__ModuleLoader__.load({
               { className: 'dshq-details-head' },
               h('span', { className: 'dshq-details-title', title: display }, display),
               activeEntry && activeEntry.name.trim() !== ''
-                ? h('span', { className: 'dshq-details-note' }, providerName(t, activeEntry.provider))
+                ? h('span', { className: 'dshq-details-note' }, providerName(t, activeEntry.provider, providerList))
                 : null,
             ),
-            windows.map((key) =>
+            (usage === undefined ? planMeters : usage.meters).map((meter) =>
               h(DetailRow, {
-                key,
-                label: t(WINDOW_LABEL_KEY[key]),
-                meter: usage && usage[key],
+                key: meter.id,
+                meter,
                 locale: props.locale,
                 t,
               }),
@@ -1185,6 +1727,127 @@ window.__ModuleLoader__.load({
                 ? h('p', { className: 'dshq-hint' }, t('emptyList'))
                 : h('div', { className: 'dshq-entry-list' }, entries.map(renderEntry)),
           ),
+          defaultEditor
+            ? h(
+                'form',
+                { className: 'dshq-form', ref: defaultRef, onSubmit: submitDefault },
+                h(
+                  'div',
+                  { className: 'dshq-section-head' },
+                  h('div', { className: 'dshq-section-title' }, t('defaultHeading')),
+                  h('span', { className: 'dshq-entry-note' }, providerName(t, defaultEditor.plan, providerList)),
+                ),
+                h('p', { className: 'dshq-hint' }, t('defaultHint')),
+                defaultGroups.length === 0
+                  ? h('p', { className: 'dshq-hint' }, t('defaultNoModels'))
+                  : h(
+                      'div',
+                      { className: 'dshq-field-row' },
+                      h(
+                        'div',
+                        { className: 'dshq-field' },
+                        h('label', { className: 'dshq-field-label', htmlFor: 'dshq-default-model' }, t('modelField')),
+                        h(
+                          'select',
+                          {
+                            id: 'dshq-default-model',
+                            ref: defaultModelRef,
+                            className: 'dshq-select',
+                            value: defaultEditor.provider + '\u0000' + defaultEditor.model,
+                            disabled: busyAny,
+                            onChange: (event) => {
+                              const parts = event.target.value.split('\u0000');
+                              setDefaultEditor({
+                                ...defaultEditor,
+                                provider: parts[0] || '',
+                                model: parts[1] || '',
+                              });
+                            },
+                          },
+                          defaultGroups.map((group) =>
+                            h(
+                              'optgroup',
+                              { key: group.provider, label: group.name || group.provider },
+                              group.models.map((item) =>
+                                h(
+                                  'option',
+                                  { key: item.id, value: group.provider + '\u0000' + item.id },
+                                  item.name || item.id,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                      h(
+                        'div',
+                        { className: 'dshq-field' },
+                        h('span', { className: 'dshq-field-label' }, t('targetField')),
+                        h(
+                          'div',
+                          { className: 'dshq-target-row' },
+                          h(
+                            'button',
+                            {
+                              type: 'button',
+                              className: 'dshq-mini',
+                              'data-active': defaultEditor.target === 'main' ? 'true' : 'false',
+                              onClick: () => setDefaultEditor({ ...defaultEditor, target: 'main' }),
+                              disabled: busyAny,
+                            },
+                            t('targetMain'),
+                          ),
+                          h(
+                            'button',
+                            {
+                              type: 'button',
+                              className: 'dshq-mini',
+                              'data-active': defaultEditor.target === 'sub' ? 'true' : 'false',
+                              onClick: () => setDefaultEditor({ ...defaultEditor, target: 'sub' }),
+                              disabled: busyAny,
+                            },
+                            t('targetSub'),
+                          ),
+                        ),
+                      ),
+                    ),
+                h(
+                  'div',
+                  { className: 'dshq-actions' },
+                  h(
+                    'button',
+                    {
+                      type: 'button',
+                      className: 'dshq-mini',
+                      onClick: () => {
+                        setDefaultEditor(undefined);
+                        setDefaultMessage(undefined);
+                      },
+                      disabled: busyAny,
+                    },
+                    t('cancelEdit'),
+                  ),
+                  h('span', { className: 'dshq-actions-spacer' }),
+                  h(
+                    'button',
+                    {
+                      type: 'submit',
+                      className: 'dshq-btn',
+                      'data-variant': 'primary',
+                      disabled: busyAny || defaultGroups.length === 0,
+                    },
+                    busy && busy.action === 'default' ? t('applyingDefault') : t('applyDefault'),
+                  ),
+                ),
+                defaultMessage
+                  ? h(
+                      'p',
+                      { className: 'dshq-message', 'data-kind': defaultMessage.kind, role: 'alert' },
+                      defaultMessage.text,
+                    )
+                  : null,
+              )
+            : null,
           revealed
             ? h(
                 'div',
@@ -1224,7 +1887,7 @@ window.__ModuleLoader__.load({
             h(
               'div',
               { className: 'dshq-section-head' },
-              h('div', { className: 'dshq-section-title' }, editingId === undefined ? t('editorHeading') : t('editHeading')),
+              h('div', { className: 'dshq-section-title' }, customMode ? t('customHeading') : editingId === undefined ? t('editorHeading') : t('editHeading')),
               h(
                 'div',
                 { className: 'dshq-actions' },
@@ -1235,16 +1898,18 @@ window.__ModuleLoader__.load({
                       t('cancelEdit'),
                     )
                   : null,
-                h(
-                  'a',
-                  {
-                    className: 'dshq-link',
-                    href: CONSOLE_URLS[formProvider] || CONSOLE_URLS[PROVIDER_IDS[0]],
-                    target: '_blank',
-                    rel: 'noreferrer',
-                  },
-                  t('console'),
-                ),
+                consoleUrl === undefined
+                  ? null
+                  : h(
+                      'a',
+                      {
+                        className: 'dshq-link',
+                        href: consoleUrl,
+                        target: '_blank',
+                        rel: 'noreferrer',
+                      },
+                      t('console'),
+                    ),
               ),
             ),
             h(
@@ -1266,66 +1931,186 @@ window.__ModuleLoader__.load({
                       setMessage(undefined);
                     },
                   },
-                  PROVIDER_IDS.map((providerId) => h('option', { key: providerId, value: providerId }, providerName(t, providerId))),
+                  providerIds.map((providerId) =>
+                    h('option', { key: providerId, value: providerId }, providerName(t, providerId, providerList)),
+                  ),
+                  h('option', { key: CUSTOM_PLAN, value: CUSTOM_PLAN }, t('customPlanOption')),
                 ),
               ),
-              h(
-                'div',
-                { className: 'dshq-field' },
-                h('label', { className: 'dshq-field-label', htmlFor: 'dshq-entry-name' }, t('nameField')),
-                h('input', {
-                  id: 'dshq-entry-name',
-                  ref: nameRef,
-                  className: 'dshq-input',
-                  type: 'text',
-                  value: name,
-                  maxLength: 60,
-                  placeholder: providerName(t, formProvider),
-                  title: t('nameHint'),
-                  autoComplete: 'off',
-                  onChange: (event) => setName(event.target.value),
-                  disabled: busyAny,
-                }),
-              ),
+              customMode
+                ? null
+                : h(
+                    'div',
+                    { className: 'dshq-field' },
+                    h('label', { className: 'dshq-field-label', htmlFor: 'dshq-entry-name' }, t('nameField')),
+                    h('input', {
+                      id: 'dshq-entry-name',
+                      ref: nameRef,
+                      className: 'dshq-input',
+                      type: 'text',
+                      value: name,
+                      maxLength: 60,
+                      placeholder: providerName(t, formProvider, providerList),
+                      title: t('nameHint'),
+                      autoComplete: 'off',
+                      onChange: (event) => setName(event.target.value),
+                      disabled: busyAny,
+                    }),
+                  ),
             ),
-            h(
-              'div',
-              { className: 'dshq-field' },
-              h('label', { className: 'dshq-field-label', htmlFor: 'dshq-api-key' }, t('apiKey')),
-              h('input', {
-                id: 'dshq-api-key',
-                ref: keyRef,
-                className: 'dshq-input',
-                type: 'password',
-                value: apiKey,
-                placeholder:
-                  editingId === undefined
-                    ? t(PROVIDER_PLACEHOLDER_KEY[formProvider] || PROVIDER_PLACEHOLDER_KEY[PROVIDER_IDS[0]])
-                    : t('keepKey'),
-                autoComplete: 'off',
-                spellCheck: false,
-                onChange: (event) => setApiKey(event.target.value),
-                disabled: busyAny,
-              }),
-              h(
-                'p',
-                { className: 'dshq-hint' },
-                editingId === undefined
-                  ? t(PROVIDER_HINT_KEY[formProvider] || PROVIDER_HINT_KEY[PROVIDER_IDS[0]])
-                  : t('editHint'),
-              ),
-            ),
+            customMode
+              ? h(
+                  'div',
+                  { className: 'dshq-custom-editor' },
+                  h('p', { className: 'dshq-hint' }, t('customHint')),
+                  h('textarea', {
+                    className: 'dshq-input dshq-input-mono dshq-textarea',
+                    rows: 9,
+                    value: templateText,
+                    spellCheck: false,
+                    placeholder: t('customPlaceholder'),
+                    onChange: (event) => setTemplateText(event.target.value),
+                    disabled: busyAny,
+                  }),
+                  h(
+                    'div',
+                    { className: 'dshq-actions' },
+                    h(
+                      'button',
+                      {
+                        type: 'button',
+                        className: 'dshq-mini',
+                        onClick: testTemplateDraft,
+                        disabled: busyAny || templateText.trim() === '',
+                      },
+                      t('testTemplate'),
+                    ),
+                    h(
+                      'button',
+                      { type: 'button', className: 'dshq-mini', onClick: () => setPromptOpen(true), disabled: busyAny },
+                      t('promptButton'),
+                    ),
+                    h('span', { className: 'dshq-actions-spacer' }),
+                    customPlans.length === 0
+                      ? null
+                      : h(
+                          'select',
+                          {
+                            className: 'dshq-select dshq-select-inline',
+                            value: templateId,
+                            disabled: busyAny,
+                            onChange: (event) => setTemplateId(event.target.value),
+                          },
+                          h('option', { value: '' }, t('customPick')),
+                          customPlans.map((plan) => h('option', { key: plan.id, value: plan.id }, plan.label || plan.id)),
+                        ),
+                    customPlans.length === 0
+                      ? null
+                      : h(
+                          'button',
+                          {
+                            type: 'button',
+                            className: 'dshq-mini',
+                            'data-variant': 'danger',
+                            onClick: removeTemplate,
+                            disabled: busyAny || templateId === '',
+                          },
+                          t('remove'),
+                        ),
+                  ),
+                  templateMessage
+                    ? h(
+                        'p',
+                        { className: 'dshq-message', 'data-kind': templateMessage.kind, role: 'alert' },
+                        templateMessage.text,
+                      )
+                    : null,
+                )
+              : null,
+            customMode
+              ? null
+              : h(
+                  'div',
+                  { className: 'dshq-field' },
+                  h('label', { className: 'dshq-field-label', htmlFor: 'dshq-api-key' }, t('apiKey')),
+                  h('input', {
+                    id: 'dshq-api-key',
+                    ref: keyRef,
+                    className: 'dshq-input',
+                    type: 'password',
+                    value: apiKey,
+                    placeholder: editingId === undefined ? formPlaceholder : t('keepKey'),
+                    autoComplete: 'off',
+                    spellCheck: false,
+                    onChange: (event) => setApiKey(event.target.value),
+                    disabled: busyAny,
+                  }),
+                  h('p', { className: 'dshq-hint' }, editingId === undefined ? formHint : t('editHint')),
+                ),
             h(
               'div',
               { className: 'dshq-actions' },
               h('button', { type: 'button', className: 'dshq-btn', onClick: props.onClose, disabled: busyAny }, t('close')),
               h('span', { className: 'dshq-actions-spacer' }),
-              h(
-                'button',
-                { type: 'submit', className: 'dshq-btn', 'data-variant': 'primary', disabled: busyAny },
-                busy && busy.action === 'save' ? t('saving') : t('save'),
-              ),
+              customMode
+                ? h(
+                    'button',
+                    {
+                      type: 'button',
+                      className: 'dshq-btn',
+                      'data-variant': 'primary',
+                      onClick: saveTemplateDraft,
+                      disabled: busyAny || templateText.trim() === '',
+                    },
+                    t('saveTemplate'),
+                  )
+                : h(
+                    'button',
+                    { type: 'submit', className: 'dshq-btn', 'data-variant': 'primary', disabled: busyAny },
+                    busy && busy.action === 'save' ? t('saving') : t('save'),
+                  ),
             ),
+          ),
+          promptOpen
+            ? h(
+                'div',
+                { className: 'dshq-prompt' },
+                h(
+                  'div',
+                  { className: 'dshq-prompt-head' },
+                  h('div', { className: 'dshq-section-title' }, t('promptHeading')),
+                  h(
+                    'button',
+                    {
+                      type: 'button',
+                      className: 'dshq-close',
+                      'aria-label': t('close'),
+                      onClick: () => setPromptOpen(false),
+                    },
+                    h(CloseIcon),
+                  ),
+                ),
+                h('p', { className: 'dshq-hint' }, t('promptHint')),
+                h('textarea', {
+                  className: 'dshq-input dshq-input-mono dshq-textarea dshq-prompt-text',
+                  readOnly: true,
+                  rows: 18,
+                  value: promptOf(props.locale),
+                  ref: promptRef,
+                  onFocus: (event) => event.target.select(),
+                }),
+                h(
+                  'div',
+                  { className: 'dshq-actions' },
+                  h('span', { className: 'dshq-actions-spacer' }),
+                  h(
+                    'button',
+                    { type: 'button', className: 'dshq-btn', 'data-variant': 'primary', onClick: copyPrompt },
+                    promptCopied ? t('promptCopied') : t('promptCopy'),
+                  ),
+                ),
+              )
+            : null,
           ),
         ),
       );
@@ -1350,6 +2135,7 @@ window.__ModuleLoader__.load({
       const openRef = React.useRef(false);
       const legacyProvider = React.useRef(takeLegacyProvider());
       const data = useQuotaData(active);
+      const providerState = useProviders();
 
       React.useEffect(() => {
         return ctx.locale.subscribe(() => setLocaleVersion((value) => value + 1));
@@ -1504,8 +2290,10 @@ window.__ModuleLoader__.load({
           : entryList.find((entry) => entry.id === active);
       const noEntries = entryList !== undefined && entryList.length === 0;
       const providerId = activeEntry ? activeEntry.provider : undefined;
-      const display = entryName(t, activeEntry);
-      const windows = windowsOf(providerId);
+      const activePlan = providerOf(providerState.state ? providerState.state.providers : undefined, providerId);
+      const display = entryName(t, activeEntry, providerState.state ? providerState.state.providers : undefined);
+      // Without a reading yet, the plan's declared meters still give the card its shape.
+      const planMeters = activePlan && Array.isArray(activePlan.meters) ? activePlan.meters : [];
       const current = active !== undefined && data.view.entryId === active ? data.view : undefined;
       const usage = current ? current.usage : undefined;
       const error = noEntries
@@ -1518,7 +2306,7 @@ window.__ModuleLoader__.load({
           ? 'idle'
           : 'error'
         : usage
-          ? worstLevel(usage, windows)
+          ? worstLevel(usage.meters)
           : 'idle';
 
       let statusText;
@@ -1533,10 +2321,10 @@ window.__ModuleLoader__.load({
       let summary;
       if (error && error.code === 'not-configured') summary = t('summaryUnset', { provider: display });
       else if (error) summary = t('summaryNone', { provider: display });
-      else if (usage) summary = t('summary', { provider: display, values: summaryValues(t, usage, windows) });
+      else if (usage) summary = t('summary', { provider: display, values: summaryValues(t, usage) });
       else summary = t('summaryLoading', { provider: display });
 
-      const highest = maxPercent(usage, windows);
+      const highest = peakPercent(usage && usage.meters);
       const tabPercent = highest === undefined ? '--' : percentValueText(highest);
 
       const card = h(
@@ -1578,7 +2366,7 @@ window.__ModuleLoader__.load({
           ),
         ),
         h('div', { className: 'dshq-caption' }, t('usedCaption')),
-        windows.map((key) => h(MeterRow, { key, label: t(WINDOW_LABEL_KEY[key]), meter: usage && usage[key] })),
+        (usage === undefined ? planMeters : usage.meters).map((meter) => h(MeterRow, { key: meter.id, t, meter })),
         h(
           'div',
           { className: 'dshq-foot' },

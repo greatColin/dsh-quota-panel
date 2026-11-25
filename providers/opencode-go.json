@@ -1,0 +1,34 @@
+{
+  "id": "opencode-go",
+  "label": "OpenCode Go",
+  "keyEnv": "OPENCODE_GO_API_KEY",
+  "consoleUrl": "https://opencode.ai/console",
+  "request": {
+    "url": "https://opencode.ai/zen/go/v1/usage",
+    "headers": { "accept": "application/json" },
+    "timeoutMs": 15000
+  },
+  "meters": [
+    {
+      "id": "rolling",
+      "period": "5h",
+      "value": "$.usage.rolling.percent",
+      "resetAt": "$.usage.rolling.resetsAt",
+      "blocked": { "eq": ["$.usage.rolling.status", "rate-limited"] }
+    },
+    {
+      "id": "weekly",
+      "period": "7d",
+      "value": "$.usage.weekly.percent",
+      "resetAt": "$.usage.weekly.resetsAt",
+      "blocked": { "eq": ["$.usage.weekly.status", "rate-limited"] }
+    },
+    {
+      "id": "monthly",
+      "period": "30d",
+      "value": "$.usage.monthly.percent",
+      "resetAt": "$.usage.monthly.resetsAt",
+      "blocked": { "eq": ["$.usage.monthly.status", "rate-limited"] }
+    }
+  ]
+}

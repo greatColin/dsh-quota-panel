@@ -1,3 +1,8 @@
 node_modules/
 *.log
 .DS_Store
+
+# Runtime data never belongs in the repository: saved templates can name a
+# private endpoint, and keys live in the credential store.
+templates.json
+*.local.json
