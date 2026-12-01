@@ -3,7 +3,7 @@
   "version": "1.4.0",
   "private": true,
   "type": "module",
-  "description": "Floating quota panel driven by provider templates: several named keys per plan, one shown, with switch, copy, rename, remove, a main-agent or subagent default model per plan, and user-authored templates for any plan that reports its allowance over GET.",
+  "description": "Floating quota panel driven by provider templates: several named keys per plan, one shown, with switch, copy, rename, remove, a subagent default model per plan, and user-authored templates for any plan that reports its allowance over GET.",
   "exports": {
     ".": "./index.js",
     "./client": "./client.js",

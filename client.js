@@ -135,24 +135,20 @@ window.__ModuleLoader__.load({
       storeFailed: 'The key could not be saved.',
       keyTooLong: 'That API key is too long.',
       errNoConfigEditor: 'This profile cannot save configuration from the page.',
-      errUnknownTarget: 'Choose the main agent or the subagent default.',
+      errUnknownTarget: 'Only the subagent default can be set here.',
       errMissingModel: 'Choose a model first.',
-      errNoDefaultEntry: 'The default-model entry is missing from this profile.',
       errNoPreset: 'The default agent preset is not editable here.',
       errNoSubagentTool: 'The default agent preset has no subagent tool.',
       errConfig: 'The configuration could not be saved.',
-      defaultModel: 'Default model',
-      defaultBadge: 'Default',
+      errNoLlm: 'This profile has no model service, so no models can be listed.',
+      errCatalogFailed: 'The model list could not be read: {detail}',
+      setSubDefault: 'Subagent default',
       subDefaultBadge: 'Subagent default',
-      defaultHeading: 'Default model',
+      defaultHeading: 'Subagent default model',
       defaultHint: 'Applies to sessions created after saving; the current session keeps its model.',
       modelField: 'Model',
-      targetField: 'Set as',
-      targetMain: 'Main agent default',
-      targetSub: 'Subagent default',
       applyDefault: 'Set default',
       applyingDefault: 'Saving…',
-      defaultSavedMain: 'Main agent default updated for new sessions.',
       defaultSavedSub: 'Subagent default updated for new sessions.',
       defaultNoModels: 'No models are available for this plan. Configure an LLM provider first.',
       day: 'Daily',
@@ -306,24 +302,20 @@ window.__ModuleLoader__.load({
       storeFailed: 'API Key 保存失败。',
       keyTooLong: 'API Key 过长。',
       errNoConfigEditor: '当前 profile 不允许从页面保存配置。',
-      errUnknownTarget: '请选择设为主代理默认还是子代理默认。',
+      errUnknownTarget: '这里只能设置子代理默认。',
       errMissingModel: '请先选择一个模型。',
-      errNoDefaultEntry: '当前 profile 缺少默认模型配置条目。',
       errNoPreset: '当前 profile 的默认预设无法在这里编辑。',
       errNoSubagentTool: '默认预设里没有可用的子代理工具。',
       errConfig: '配置保存失败。',
-      defaultModel: '默认模型',
-      defaultBadge: '默认模型',
+      errNoLlm: '当前 profile 没有可用的模型服务，读不到模型列表。',
+      errCatalogFailed: '模型列表读取失败：{detail}',
+      setSubDefault: '子代理默认',
       subDefaultBadge: '子代理默认',
-      defaultHeading: '默认模型',
+      defaultHeading: '子代理默认模型',
       defaultHint: '保存后对之后新建的会话生效，当前会话保持原有模型。',
       modelField: '模型',
-      targetField: '设为',
-      targetMain: '主代理默认',
-      targetSub: '子代理默认',
       applyDefault: '设为默认',
       applyingDefault: '保存中…',
-      defaultSavedMain: '已更新主代理默认模型，新会话生效。',
       defaultSavedSub: '已更新子代理默认模型，新会话生效。',
       defaultNoModels: '这个套餐暂时没有可选模型，请先在设置里配置模型服务商。',
       day: '本日',
@@ -504,12 +496,9 @@ window.__ModuleLoader__.load({
       '.dshq-mini:focus-visible{outline:2px solid var(--dsw-static-blue-500,#3b82f6);outline-offset:2px}',
       '.dshq-mini[data-variant=danger]{color:var(--dsw-alias-state-error-primary)}',
       '.dshq-mini:disabled{opacity:.55;cursor:default}',
-      '.dshq-badge[data-tone=default]{background:color-mix(in srgb,var(--dsw-static-blue-500,#3b82f6) 13%,transparent);color:#2359dd}',
-      '.dshq-badge[data-tone=default]::before{background:var(--dsw-static-blue-500,#3b82f6)}',
       '.dshq-badge[data-tone=sub]{background:color-mix(in srgb,var(--dsw-alias-state-warn-primary) 16%,transparent);color:var(--dsw-alias-state-warn-label,var(--dsw-alias-state-warn-primary))}',
       '.dshq-badge[data-tone=sub]::before{background:var(--dsw-alias-state-warn-primary)}',
       '.dshq-mini[data-active=true]{color:#2359dd;background:color-mix(in srgb,var(--dsw-static-blue-500,#3b82f6) 13%,transparent)}',
-      '.dshq-target-row{display:flex;flex-wrap:wrap;gap:6px}',
       '.dshq-form{display:flex;flex-direction:column;gap:11px;padding-top:12px;border-top:0}',
       '.dshq-field{display:flex;flex-direction:column;gap:6px}',
       '.dshq-field-row{display:flex;gap:8px;align-items:flex-start}',
@@ -790,15 +779,16 @@ window.__ModuleLoader__.load({
           return t('errUnknownTarget');
         case 'missing-model':
           return t('errMissingModel');
-        case 'no-default-entry':
-          return t('errNoDefaultEntry');
         case 'no-preset':
           return t('errNoPreset');
         case 'no-subagent-tool':
           return t('errNoSubagentTool');
         case 'config-error':
-        case 'no-llm':
           return t('errConfig');
+        case 'no-llm':
+          return t('errNoLlm');
+        case 'catalog-failed':
+          return t('errCatalogFailed', { detail: String((error && error.detail) || '') });
         default:
           return t('errUnknown');
       }
@@ -1200,6 +1190,7 @@ window.__ModuleLoader__.load({
       const defaultRef = React.useRef(null);
       const defaultModelRef = React.useRef(null);
       const [catalog, setCatalog] = React.useState(undefined);
+      const [catalogError, setCatalogError] = React.useState(undefined);
       const [defaultEditor, setDefaultEditor] = React.useState(undefined);
       const [defaultMessage, setDefaultMessage] = React.useState(undefined);
       const busyAny = busy !== undefined;
@@ -1233,13 +1224,19 @@ window.__ModuleLoader__.load({
       }, []);
 
       // The catalog carries the plan's adapter routes, their models, and the
-      // defaults already configured in this profile.
+      // defaults already configured in this profile. A failed read is kept as
+      // an error: an empty catalog would read as "this plan has no models".
       React.useEffect(() => {
         let cancelled = false;
         (async () => {
           const result = await getJson('/models');
           if (cancelled) return;
-          if (result && result.ok === true) setCatalog(result);
+          if (result && result.ok === true) {
+            setCatalog(result);
+            setCatalogError(undefined);
+            return;
+          }
+          setCatalogError(result && typeof result.code === 'string' ? result : { code: 'unavailable' });
         })();
         return () => {
           cancelled = true;
@@ -1320,9 +1317,7 @@ window.__ModuleLoader__.load({
         const groups = planGroups(plan);
         const current = defaults && defaults.sub && samePlan(defaults.sub.provider, plan)
           ? defaults.sub
-          : defaults && defaults.main && samePlan(defaults.main.provider, plan)
-            ? defaults.main
-            : undefined;
+          : undefined;
         let provider = groups.length > 0 ? groups[0].provider : '';
         let model = groups.length > 0 && groups[0].models.length > 0 ? groups[0].models[0].id : '';
         if (current) {
@@ -1332,8 +1327,7 @@ window.__ModuleLoader__.load({
             model = current.model;
           }
         }
-        const target = defaults && defaults.sub && samePlan(defaults.sub.provider, plan) ? 'sub' : 'main';
-        setDefaultEditor({ plan, provider, model, target });
+        setDefaultEditor({ plan, provider, model });
         setDefaultMessage(undefined);
         window.setTimeout(() => {
           if (defaultRef.current) defaultRef.current.scrollIntoView({ block: 'nearest' });
@@ -1352,7 +1346,7 @@ window.__ModuleLoader__.load({
         setDefaultMessage(undefined);
         try {
           const result = await postJson('/default-model', {
-            target: defaultEditor.target,
+            target: 'sub',
             provider: defaultEditor.provider,
             model: defaultEditor.model,
           });
@@ -1361,10 +1355,7 @@ window.__ModuleLoader__.load({
             return;
           }
           setCatalog((previous) => (previous ? { ...previous, defaults: result.defaults } : previous));
-          setDefaultMessage({
-            kind: 'success',
-            text: defaultEditor.target === 'main' ? t('defaultSavedMain') : t('defaultSavedSub'),
-          });
+          setDefaultMessage({ kind: 'success', text: t('defaultSavedSub') });
         } catch (cause) {
           setDefaultMessage({ kind: 'error', text: t('errConfig') });
         } finally {
@@ -1598,7 +1589,6 @@ window.__ModuleLoader__.load({
         const custom = typeof entry.name === 'string' && entry.name.trim() !== '';
         const meta = custom ? t('typeName', { plan: providerName(t, entry.provider, providerList), key: entry.masked }) : entry.masked;
         const copying = busy && busy.action === 'copy' && busy.id === entry.id;
-        const isMainDefault = defaults && defaults.main && samePlan(defaults.main.provider, entry.provider);
         const isSubDefault = defaults && defaults.sub && samePlan(defaults.sub.provider, entry.provider);
         return h(
           'div',
@@ -1608,17 +1598,6 @@ window.__ModuleLoader__.load({
             { className: 'dshq-entry-head' },
             h('span', { className: 'dshq-entry-name', title: entryName(t, entry, providerList) }, entryName(t, entry, providerList)),
             isActive ? h('span', { className: 'dshq-badge' }, t('activeBadge')) : null,
-            isMainDefault
-              ? h(
-                  'span',
-                  {
-                    className: 'dshq-badge',
-                    'data-tone': 'default',
-                    title: defaults.main.provider + ' / ' + defaults.main.model,
-                  },
-                  t('defaultBadge'),
-                )
-              : null,
             isSubDefault
               ? h(
                   'span',
@@ -1653,7 +1632,7 @@ window.__ModuleLoader__.load({
               ? h(
                   'button',
                   { type: 'button', className: 'dshq-mini', onClick: () => startDefault(entry), disabled: busyAny },
-                  t('defaultModel'),
+                  t('setSubDefault'),
                 )
               : null,
             stored
@@ -1757,7 +1736,11 @@ window.__ModuleLoader__.load({
                 ),
                 h('p', { className: 'dshq-hint' }, t('defaultHint')),
                 defaultGroups.length === 0
-                  ? h('p', { className: 'dshq-hint' }, t('defaultNoModels'))
+                  ? h(
+                      'p',
+                      { className: 'dshq-message', 'data-kind': 'error', role: 'alert' },
+                      catalogError ? errorText(catalogError, t) : t('defaultNoModels'),
+                    )
                   : h(
                       'div',
                       { className: 'dshq-field-row' },
@@ -1794,37 +1777,6 @@ window.__ModuleLoader__.load({
                                 ),
                               ),
                             ),
-                          ),
-                        ),
-                      ),
-                      h(
-                        'div',
-                        { className: 'dshq-field' },
-                        h('span', { className: 'dshq-field-label' }, t('targetField')),
-                        h(
-                          'div',
-                          { className: 'dshq-target-row' },
-                          h(
-                            'button',
-                            {
-                              type: 'button',
-                              className: 'dshq-mini',
-                              'data-active': defaultEditor.target === 'main' ? 'true' : 'false',
-                              onClick: () => setDefaultEditor({ ...defaultEditor, target: 'main' }),
-                              disabled: busyAny,
-                            },
-                            t('targetMain'),
-                          ),
-                          h(
-                            'button',
-                            {
-                              type: 'button',
-                              className: 'dshq-mini',
-                              'data-active': defaultEditor.target === 'sub' ? 'true' : 'false',
-                              onClick: () => setDefaultEditor({ ...defaultEditor, target: 'sub' }),
-                              disabled: busyAny,
-                            },
-                            t('targetSub'),
                           ),
                         ),
                       ),

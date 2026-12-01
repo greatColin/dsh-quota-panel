@@ -189,9 +189,9 @@ export function apply(ctx) {
   const credentials = ctx.get('credentials')
   // Optional: the model catalog and the profile configuration editor turn the
   // saved-key list into a default-model switch. A profile without them keeps
-  // the quota widget and answers these routes with a readable error.
-  const llm = ctx.get('llm')
-  const configEditor = ctx.get('configEditor')
+  // the quota widget and answers these routes with a readable error. Both are
+  // read per request, not once here: this plugin declares neither as an
+  // injection, so either service may register after this fiber activates.
 
   ctx.effect(() => {
     const disposers = [
@@ -249,12 +249,14 @@ export function apply(ctx) {
       webServer.register({
         kind: 'exact',
         path: ROUTE_MODELS,
-        resource: async (request) => jsonResponse(await readModelCatalog(llm, configEditor), 200, request),
+        resource: async (request) =>
+          jsonResponse(await readModelCatalog(ctx.get('llm'), ctx.get('configEditor')), 200, request),
       }),
       webServer.register({
         kind: 'exact',
         path: ROUTE_DEFAULT,
-        handler: (request, response) => handleWrite(request, response, (input) => saveDefaultModel(configEditor, input)),
+        handler: (request, response) =>
+          handleWrite(request, response, (input) => saveDefaultModel(ctx.get('configEditor'), input)),
       }),
     ]
     return () => {
@@ -325,59 +327,64 @@ function findPluginRows(rows, id) {
 
 /** The configured defaults, as the page displays them. */
 function readDefaults(configEditor) {
-  if (configEditor === undefined) return { available: false, preset: undefined, main: null, sub: null }
-  let entries
+  if (configEditor === undefined) return { available: false, preset: undefined, sub: null }
   try {
-    entries = rootEntries(configEditor)
+    const entries = rootEntries(configEditor)
+    const presetId = selectedPresetId(entries)
+    const entry = presetEntry(entries, presetId)
+
+    const plugins = entry === undefined || entry.options.config === undefined ? undefined : entry.options.config.plugins
+    const rows = findPluginRows(plugins, 'tool-subagent')
+    const agentOptions = rows.length === 0 || rows[0].config === undefined ? undefined : rows[0].config.agentOptions
+    const sub = agentOptions !== null && typeof agentOptions === 'object'
+      && typeof agentOptions.provider === 'string' && typeof agentOptions.model === 'string'
+      ? { provider: agentOptions.provider, model: agentOptions.model, preset: presetId }
+      : null
+
+    return { available: true, preset: presetId, presetConfigured: entry !== undefined, sub }
   } catch {
-    return { available: false, preset: undefined, main: null, sub: null }
+    // A profile whose configuration cannot be read has no defaults to show;
+    // the model catalog still answers with the plans it knows.
+    return { available: false, preset: undefined, sub: null }
   }
-
-  const presetId = selectedPresetId(entries)
-  const entry = presetEntry(entries, presetId)
-  const mainEntry = entries.get('agent-default-model')
-  const mainConfig = mainEntry === undefined ? undefined : mainEntry.options.config
-  const main = mainConfig !== null && typeof mainConfig === 'object'
-    && typeof mainConfig.provider === 'string' && typeof mainConfig.model === 'string'
-    ? { provider: mainConfig.provider, model: mainConfig.model }
-    : null
-
-  const plugins = entry === undefined || entry.options.config === undefined ? undefined : entry.options.config.plugins
-  const rows = findPluginRows(plugins, 'tool-subagent')
-  const agentOptions = rows.length === 0 || rows[0].config === undefined ? undefined : rows[0].config.agentOptions
-  const sub = agentOptions !== null && typeof agentOptions === 'object'
-    && typeof agentOptions.provider === 'string' && typeof agentOptions.model === 'string'
-    ? { provider: agentOptions.provider, model: agentOptions.model, preset: presetId }
-    : null
-
-  return { available: true, preset: presetId, presetConfigured: entry !== undefined, main, sub }
 }
 
-/** Every model the plans can use, grouped by plan and adapter route. */
+/**
+ * Every model the plans can use, grouped by plan and adapter route.
+ *
+ * The catalog never throws: a rejected route reaches the page as an empty
+ * 400, which reads as "this plan has no models" and hides the real cause. A
+ * failure answers an error code the page words instead.
+ */
 async function readModelCatalog(llm, configEditor) {
-  const defaults = readDefaults(configEditor)
   const plans = {}
   for (const plan of providers().keys()) plans[plan] = []
+  const defaults = readDefaults(configEditor)
   if (llm === undefined) return { ok: false, code: 'no-llm', plans, defaults }
 
-  let providers
+  let routes
   try {
-    providers = await llm.listProviders()
+    routes = await llm.listProviders()
   } catch {
     return { ok: false, code: 'no-llm', plans, defaults }
   }
 
-  for (const provider of providers) {
-    const plan = planOfProvider(provider.id)
-    if (plan === undefined) continue
-    let models = []
-    try {
-      const listed = await withTimeout(llm.listModels(provider.id), 6000)
-      models = Array.isArray(listed) ? listed.map((model) => ({ id: model.id, name: model.name })) : []
-    } catch {
-      models = []
+  try {
+    for (const route of routes) {
+      const plan = planOfProvider(route.id)
+      const group = plan === undefined ? undefined : plans[plan]
+      if (group === undefined) continue
+      let models = []
+      try {
+        const listed = await withTimeout(llm.listModels(route.id), 6000)
+        models = Array.isArray(listed) ? listed.map((model) => ({ id: model.id, name: model.name })) : []
+      } catch {
+        models = []
+      }
+      group.push({ provider: route.id, name: route.name, models })
     }
-    plans[plan].push({ provider: provider.id, name: provider.name, models })
+  } catch (cause) {
+    return { ok: false, code: 'catalog-failed', detail: String(cause), plans, defaults }
   }
   return { ok: true, plans, defaults }
 }
@@ -401,45 +408,43 @@ function withTimeout(promise, ms) {
 }
 
 /**
- * Write one default model. The main default is the deployment row of
- * `agent-default-model`; the subagent default is `agentOptions` on the default
+ * Write the subagent default model. It is `agentOptions` on the default
  * preset's `tool-subagent` row. The preset edit changes that one key and writes
  * the rest of the declaration back untouched, because a preset override
  * replaces the complete child list.
+ *
+ * The main agent's default is not written here: it is the profile's
+ * `agent-default-model` row, and the chat model picker rewrites that row on
+ * every manual model selection, so a value written by this plugin would not
+ * survive the next pick.
  */
 async function saveDefaultModel(configEditor, input) {
   if (configEditor === undefined) throw routeError('no-config-editor', 503)
   const target = input.target
   const provider = typeof input.provider === 'string' ? input.provider.trim() : ''
   const model = typeof input.model === 'string' ? input.model.trim() : ''
-  if (target !== 'main' && target !== 'sub') throw routeError('unknown-target', 400)
+  if (target !== 'sub') throw routeError('unknown-target', 400)
   if (provider === '' || model === '') throw routeError('missing-model', 400)
 
   const entries = rootEntries(configEditor)
-  if (target === 'main') {
-    const entry = entries.get('agent-default-model')
-    if (entry === undefined) throw routeError('no-default-entry', 404)
-    await configEditor.edit(entry, () => ({ provider, model }))
-  } else {
-    const presetId = selectedPresetId(entries)
-    const entry = presetEntry(entries, presetId)
-    if (entry === undefined) throw routeError('no-preset', 404)
-    await configEditor.edit(entry, (current) => {
-      const plugins = Array.isArray(current.plugins) ? structuredClone(current.plugins) : []
-      const rows = findPluginRows(plugins, 'tool-subagent')
-      if (rows.length === 0) throw routeError('no-subagent-tool', 404)
-      for (const row of rows) {
-        const config = row.config !== null && typeof row.config === 'object' ? { ...row.config } : {}
-        const previous = config.agentOptions !== null && typeof config.agentOptions === 'object'
-          ? { ...config.agentOptions }
-          : {}
-        delete previous.reasoningEffort
-        config.agentOptions = { ...previous, provider, model }
-        row.config = config
-      }
-      return { ...current, plugins }
-    })
-  }
+  const presetId = selectedPresetId(entries)
+  const entry = presetEntry(entries, presetId)
+  if (entry === undefined) throw routeError('no-preset', 404)
+  await configEditor.edit(entry, (current) => {
+    const plugins = Array.isArray(current.plugins) ? structuredClone(current.plugins) : []
+    const rows = findPluginRows(plugins, 'tool-subagent')
+    if (rows.length === 0) throw routeError('no-subagent-tool', 404)
+    for (const row of rows) {
+      const config = row.config !== null && typeof row.config === 'object' ? { ...row.config } : {}
+      const previous = config.agentOptions !== null && typeof config.agentOptions === 'object'
+        ? { ...config.agentOptions }
+        : {}
+      delete previous.reasoningEffort
+      config.agentOptions = { ...previous, provider, model }
+      row.config = config
+    }
+    return { ...current, plugins }
+  })
   return { ok: true, defaults: readDefaults(configEditor) }
 }
 

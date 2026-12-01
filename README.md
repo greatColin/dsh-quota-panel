@@ -26,11 +26,10 @@ dialog lists them, switches which one the card shows, and copies, renames, or
 removes a saved key. The dialog scrolls as a whole; its title and close button
 stay put.
 
-Each row also has a **默认模型** button. It opens a section below the list where
-one of that plan's models can be set as the main agent default or the subagent
-default; rows whose plan currently holds either default carry a badge. Only
-sessions created afterwards use a new default, and the current session keeps the
-model it already selected.
+Each row also has a **子代理默认** button. It opens a section below the list
+where one of that plan's models can be set as the subagent default; the row
+whose plan holds it carries a badge. Only sessions created afterwards use a new
+default, and the current session keeps the model it already selected.
 
 - OpenCode Go usage comes from `https://opencode.ai/zen/go/v1/usage`.
 - MiniMax usage comes from the documented `remains` endpoints; the first one
@@ -40,9 +39,8 @@ model it already selected.
   credential store.
 - Keys are kept in the profile's credential store as named entries under
   `quota-panel/keys`, never in `cordis.patch.yml`.
-- The main agent default writes the profile's `agent-default-model` entry; the
-  subagent default writes `agentOptions` on the default preset's
-  `tool-subagent` row. Both writes change only those values.
+- The subagent default writes `agentOptions` on the default preset's
+  `tool-subagent` row; only that value changes.
 - Until a key is saved, the profile's `OPENCODE_GO_API_KEY` or `MINIMAX_API_KEY`
   credential is used as a read-only entry.
 - The card refreshes every 60 seconds, when the page becomes visible, and on

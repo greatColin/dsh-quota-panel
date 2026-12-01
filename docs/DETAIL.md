@@ -48,17 +48,17 @@ The dialog has six parts:
    plan name), its masked key, and the plan it belongs to when a custom name is
    set.
    - 显示中 marks the key the card shows.
-   - 默认模型 and 子代理默认 mark a plan that currently holds one of the two
-     default models; the tooltip names the exact route.
+   - 子代理默认 marks a plan that currently holds the subagent default; the
+     tooltip names the exact route.
    - 切换显示 switches the card to another saved key, even one of the same plan.
-   - 默认模型 opens the default-model section below, pre-selecting this plan.
+   - 子代理默认 opens the default-model section below, pre-selecting this plan.
    - 复制 asks the Host for the saved key and writes it to the clipboard. If the
      browser refuses clipboard access, the key is shown in a read-only field,
      selected, so it can be copied by hand.
    - 编辑 loads the key's plan, name, and current key marker into the form; the
      type and name can change, and a new key may replace the stored one.
    - 移除 deletes the entry after a second confirming click.
-3. **Default model** — opened by a row's 默认模型 button; see below.
+3. **Default model** — opened by a row's 子代理默认 button; see below.
 4. **Add or edit a key** — a plan selector, a name field (empty means "show the
    plan name"), and a key field. Saving verifies the key by reading usage first;
    a key that cannot read usage is still stored but reported with the error.
@@ -77,12 +77,10 @@ remembered key it shows the first saved key.
 
 ## Default models
 
-A row's 默认模型 button opens a section below the saved-key list with the plan's
-models (grouped by adapter route), a target switch, and one save. The target is
-**主代理默认** (the main agent default) or **子代理默认** (the subagent default).
+A row's 子代理默认 button opens a section below the saved-key list with the
+plan's models (grouped by adapter route) and one save. The section sets the
+**subagent default** (子代理默认).
 
-- The main default writes the profile's `agent-default-model` entry with the
-  chosen `provider` and `model`.
 - The subagent default writes `agentOptions` on the `tool-subagent` row of the
   preset new sessions start on (the registry's saved selection, else its
   `default`). The callback changes only that child's `agentOptions` and writes
@@ -90,12 +88,20 @@ models (grouped by adapter route), a target switch, and one save. The target is
   the complete child list, the first write pins the shipped list into
   `cordis.patch.yml`, `!!js` expressions included. Later edits keep the rest of
   that pinned list.
-- Both writes go through the configuration editor, so other settings are not
+- The write goes through the configuration editor, so other settings are not
   touched. A model outside the plan's routes is not offered.
 - Defaults apply to agents created afterwards; an existing session keeps the
   model and preset revision it already resolved.
 - The routes are resolved from the plan by prefix: `opencode-go` serves its own
   plan, and any `minimax*` route serves the MiniMax plan (`minimax-cn` here).
+
+The main agent's default is not shown here either. It lives in the profile's
+`agent-default-model` entry, and the chat model picker writes that same entry
+whenever a model is picked by hand (`dsh-api-session-controller` calls
+`agentDefaultModel.saveSelection`). A value this plugin wrote there would
+therefore be replaced by the next manual pick, and the panel and the composer
+would disagree about the current default. The subagent default has no such
+writer, which is why it is the one the panel owns.
 
 ## Reading usage
 
@@ -149,22 +155,27 @@ and `models` answer GET; the other four answer POST only, require
 | `GET /plugin-api/quota/usage?entry=<id>` | the normalized meters for one entry, or an error code |
 | `GET /plugin-api/quota/raw?entry=<id>` | the upstream body for one entry, for writing a template |
 | `GET /plugin-api/quota/providers` | every plan the Host can read, its meters, and the custom templates that do not validate |
-| `GET /plugin-api/quota/models` | each plan's adapter routes and models, plus the configured main and subagent defaults |
+| `GET /plugin-api/quota/models` | each plan's adapter routes and models, plus the configured subagent default |
 | `POST /plugin-api/quota/template` | validate and store a custom template (`{ json }`), then return the provider list |
 | `POST /plugin-api/quota/template-clear` | remove a custom template (`{ id }`) |
 | `POST /plugin-api/quota/template-test` | run a template without saving it (`{ json, entry }` or `{ json, apiKey }`), returning its meters and the raw body |
 | `POST /plugin-api/quota/save` | create an entry (`{ provider, name, apiKey }`) or update one (`{ id, provider, name, apiKey }`; an empty key keeps the stored one) |
 | `POST /plugin-api/quota/clear` | remove one stored entry (`{ id }`) |
 | `POST /plugin-api/quota/reveal` | return one stored key so the page can copy it (`{ id }`) |
-| `POST /plugin-api/quota/default-model` | set a default (`{ target: 'main' \| 'sub', provider, model }`) and return the new defaults |
+| `POST /plugin-api/quota/default-model` | set the subagent default (`{ target: 'sub', provider, model }`) and return the new defaults |
 
 `reveal` is the only route that returns a key value. It answers only for a stored
 entry (not the profile credential), and the JSON content type forces a preflight
 that the route denies for any origin other than the Desktop page.
 
 `default-model` answers `no-config-editor`, `no-llm`, `unknown-target`,
-`missing-model`, `no-default-entry`, `no-preset`, or `no-subagent-tool` when the
-profile cannot accept that write; the page words each code.
+`missing-model`, `no-preset`, or `no-subagent-tool` when the profile cannot
+accept that write; the page words each code. `unknown-target` also answers a
+request that names the main agent: the panel no longer writes that value.
+
+`models` answers `no-llm` or `catalog-failed` instead of failing the request:
+a rejected route would reach the page as an empty 400, which reads as "this
+plan has no models" and hides the real cause.
 
 ## Limitations
 
