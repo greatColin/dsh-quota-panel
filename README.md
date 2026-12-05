@@ -4,7 +4,14 @@
 
 <p align="center"><b>English</b> · <a href="README.zh-CN.md">中文</a></p>
 
-<p align="center">[![dsh](https://img.shields.io/badge/dsh-0.2.x-4b6bfb)](#compatibility) ![license](https://img.shields.io/badge/license-MIT-3da639) [![platform](https://img.shields.io/badge/platform-web%20GUI-8b5cf6)](#compatibility) [![topic](https://img.shields.io/badge/topic-dsh--plugin-orange)](https://github.com/topics/dsh-plugin) ![Adding a key: plan, name, API key](docs/demo-dialog.png)</p>
+<div align="center">
+
+<a href="#compatibility"><img src="https://img.shields.io/badge/dsh-0.2.x-4b6bfb" alt="dsh"></a>
+<a href="#compatibility"><img src="https://img.shields.io/badge/platform-web%20GUI-8b5cf6" alt="platform"></a>
+<a href="https://github.com/topics/dsh-plugin"><img src="https://img.shields.io/badge/topic-dsh--plugin-orange" alt="topic"></a>
+<img src="https://img.shields.io/badge/license-MIT-3da639" alt="license">
+
+</div>
 
 > A floating card in the bottom-right corner of the DSH Web GUI showing how much
 > of the selected key's plan is used in each allowance window — OpenCode Go and
