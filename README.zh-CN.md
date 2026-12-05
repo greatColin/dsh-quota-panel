@@ -4,8 +4,9 @@
 
 <p align="center"><a href="README.md">English</a> · <b>中文</b></p>
 
-> 在 DSH Web 界面右下角放一张浮窗，显示当前密钥所属套餐在每个额度窗口里用了多少：
-> 内置 OpenCode Go 与 MiniMax Token Plan，也可用自定义模板接入任何以 `GET` 返回额度的服务。
+> 在 DSH Web 界面右下角放一张浮窗，显示当前密钥所在套餐用了多少、或还剩多少钱。
+> 内置 OpenCode Go、MiniMax Token Plan、DeepSeek、Moonshot、SiliconFlow、OpenRouter，
+> 也可用自定义模板接入任何以 `GET` 返回额度的服务。
 
 ### 它做什么
 
@@ -18,6 +19,13 @@
 |---|---|
 | OpenCode Go | 5 小时 / 每周 / 每月 —— 已用百分比 |
 | MiniMax Token Plan（M 套餐） | 5 小时 / 每周 —— 剩余百分比 |
+| DeepSeek | 账户余额，人民币或美元 |
+| Moonshot / Kimi | 账户余额，人民币 |
+| SiliconFlow | 账户余额，人民币 |
+| OpenRouter | 密钥剩余额度与上限，美元 |
+
+前两个报的是额度窗口，后四个报的是余额。卡片按套餐实际返回的内容渲染，
+读不到数额的那一项直接不显示，而不是留一个占位符。
 
 任何通过 `GET` 返回额度的服务都能接入：在对话框点 **新增展示**，套餐选 **自定义…**，粘贴模板 JSON，
 或点 **生成提示词** 让助手帮你写。模板说明去哪里查、用点号路径取哪些值、以及卡片上显示百分比、剩余次数还是余额金额。

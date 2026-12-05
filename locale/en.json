@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "Quota",
-    "description": "A floating card showing the current key's plan allowance. OpenCode Go and MiniMax Token Plan are built in; any GET-based plan can be added by template."
+    "description": "A floating card showing the current key's plan allowance or credit: OpenCode Go, MiniMax, DeepSeek, Moonshot, SiliconFlow and OpenRouter built in; any GET-based plan by template."
   }
 }

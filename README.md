@@ -14,8 +14,9 @@
 </div>
 
 > A floating card in the bottom-right corner of the DSH Web GUI showing how much
-> of the selected key's plan is used in each allowance window — OpenCode Go and
-> MiniMax Token Plan out of the box, any `GET`-readable plan by template.
+> of the selected key's plan is used — or how much credit is left. OpenCode Go,
+> MiniMax Token Plan, DeepSeek, Moonshot, SiliconFlow and OpenRouter ship built in;
+> any `GET`-readable plan can be added by template.
 
 <table>
 <tr>
@@ -43,6 +44,14 @@ Plans it can read:
 |---|---|
 | OpenCode Go | 5-hour, weekly, monthly — percent used |
 | MiniMax Token Plan (M Plan) | 5-hour, weekly — percent remaining |
+| DeepSeek | account balance, CNY or USD |
+| Moonshot / Kimi | account balance, CNY |
+| SiliconFlow | account balance, CNY |
+| OpenRouter | key credit remaining and its limit, USD |
+
+The first two report allowance windows; the other four report a money
+balance. The card renders whichever the plan actually returns, and a plan
+with no reading is left out instead of showing a placeholder.
 
 Any plan that reports its allowance over a `GET` can be added: open **Add a
 display** in the dialog, choose **Custom…** as the plan, and paste the template

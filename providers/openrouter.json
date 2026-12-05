@@ -1,0 +1,27 @@
+{
+  "id": "openrouter",
+  "label": "OpenRouter",
+  "keyEnv": "OPENROUTER_API_KEY",
+  "consoleUrl": "https://openrouter.ai/settings/credits",
+  "request": {
+    "url": "https://openrouter.ai/api/v1/key",
+    "headers": {
+      "accept": "application/json"
+    },
+    "timeoutMs": 9000
+  },
+  "meters": [
+    {
+      "id": "credit",
+      "kind": "money",
+      "period": "none",
+      "amount": "$.data.limit_remaining",
+      "limit": "$.data.limit",
+      "currency": "USD",
+      "detail": {
+        "used": "$.data.usage"
+      },
+      "lowAt": 2
+    }
+  ]
+}

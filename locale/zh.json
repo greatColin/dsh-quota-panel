@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "额度查询",
-    "description": "右下角浮窗显示当前密钥的套餐额度。内置 OpenCode Go 与 MiniMax Token Plan，其他以 GET 返回额度的服务可用模板接入。"
+    "description": "右下角浮窗显示当前密钥的套餐额度或余额。内置 OpenCode Go、MiniMax、DeepSeek、Moonshot、SiliconFlow、OpenRouter，其他以 GET 返回额度的服务可用模板接入。"
   }
 }
