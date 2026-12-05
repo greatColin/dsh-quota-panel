@@ -5,14 +5,15 @@
   "consoleUrl": "https://platform.deepseek.com/top_up",
   "request": {
     "url": "https://api.deepseek.com/user/balance",
-    "headers": { "accept": "application/json" },
+    "headers": {
+      "accept": "application/json"
+    },
     "timeoutMs": 9000
   },
   "meters": [
     {
       "id": "balance",
       "kind": "money",
-      "period": "none",
       "amount": "$.balance_infos[0].total_balance",
       "currency": "$.balance_infos[0].currency",
       "detail": {

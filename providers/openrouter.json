@@ -14,7 +14,6 @@
     {
       "id": "credit",
       "kind": "money",
-      "period": "none",
       "amount": "$.data.limit_remaining",
       "limit": "$.data.limit",
       "currency": "USD",

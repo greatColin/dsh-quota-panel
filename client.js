@@ -65,6 +65,8 @@ window.__ModuleLoader__.load({
       week: 'Weekly',
       month: 'Monthly',
       usedCaption: 'Used allowance',
+      balanceLabel: 'Balance',
+      balanceCaption: 'Remaining balance',
       refresh: 'Refresh usage',
       settings: 'Settings',
       setKey: 'Set API key',
@@ -232,6 +234,8 @@ window.__ModuleLoader__.load({
       week: '本周',
       month: '本月',
       usedCaption: '已用额度',
+      balanceLabel: '余额',
+      balanceCaption: '剩余余额',
       refresh: '刷新额度',
       settings: '设置',
       setKey: '设置 API Key',
@@ -453,6 +457,7 @@ window.__ModuleLoader__.load({
       '.dshq-tab-dot[data-level=error]{background:var(--dsw-alias-state-error-primary)}',
       '.dshq-tab-grip{width:2px;height:16px;border-radius:2px;background:color-mix(in srgb,var(--dsw-alias-label-primary) 18%,transparent);flex:none}',
       '.dshq-tab-label{writing-mode:vertical-rl;text-orientation:mixed;font-size:11px;line-height:1.1;letter-spacing:.03em;white-space:nowrap;color:var(--dsw-alias-label-secondary);overflow:hidden;flex:0 1 auto;min-height:0}',
+      '.dshq-tab-pct[data-kind=money]{writing-mode:vertical-rl;text-orientation:mixed;letter-spacing:.02em;max-height:64px;overflow:hidden}',
       '.dshq-tab-pct{margin-top:auto;font-size:11.5px;font-weight:650;line-height:1;font-variant-numeric:tabular-nums;color:var(--dsw-alias-label-secondary);flex:none}',
       '.dshq-tab-pct[data-level=warn]{color:var(--dsw-alias-state-warn-label,var(--dsw-alias-state-warn-primary))}',
       '.dshq-tab-pct[data-level=error]{color:var(--dsw-alias-state-error-primary)}',
@@ -585,6 +590,7 @@ window.__ModuleLoader__.load({
     function meterLabel(t, meter) {
       if (meter === undefined) return '';
       if (typeof meter.label === 'string' && meter.label !== '') return meter.label;
+      if (meter.kind === 'money') return t('balanceLabel');
       const key = PERIOD_LABEL_KEY[meter.period];
       if (key !== undefined) return t(key);
       return typeof meter.period === 'string' && meter.period !== '' ? meter.period : t('usageLabel');
@@ -625,6 +631,13 @@ window.__ModuleLoader__.load({
       }
       if (!Number.isFinite(meter.used)) return '--';
       return percentValueText(clampPercent(meter.used * 100));
+    }
+
+    /** A short figure for the handle, where a full amount would not fit. */
+    function compactMoney(meter) {
+      if (meter === undefined || !Number.isFinite(meter.amount)) return '--';
+      const value = Math.abs(meter.amount) >= 1000 ? Math.round(meter.amount) : Math.round(meter.amount * 10) / 10;
+      return String(value);
     }
 
     /** How full a meter's track is, 0..100; a meter without a total draws empty. */
@@ -2295,7 +2308,8 @@ window.__ModuleLoader__.load({
       else summary = t('summaryLoading', { provider: display });
 
       const highest = peakPercent(usage && usage.meters);
-      const tabPercent = highest === undefined ? '--' : percentValueText(highest);
+      const moneyOnly = usage !== undefined && Array.isArray(usage.meters) && usage.meters.length > 0 && usage.meters.every((meter) => meter !== null && typeof meter === 'object' && meter.kind === 'money');
+      const tabPercent = moneyOnly ? compactMoney(usage.meters[0]) : highest === undefined ? '--' : percentValueText(highest);
 
       const card = h(
         'div',
@@ -2335,7 +2349,7 @@ window.__ModuleLoader__.load({
             h(RefreshIcon),
           ),
         ),
-        h('div', { className: 'dshq-caption' }, t('usedCaption')),
+        h('div', { className: 'dshq-caption' }, t(moneyOnly ? 'balanceCaption' : 'usedCaption')),
         (usage === undefined ? planMeters : usage.meters).map((meter) => h(MeterRow, { key: meter.id, t, meter })),
         h(
           'div',
@@ -2410,7 +2424,7 @@ window.__ModuleLoader__.load({
             h('span', { className: 'dshq-tab-dot', 'data-level': overall, 'aria-hidden': 'true' }),
             h('span', { className: 'dshq-tab-grip', 'aria-hidden': 'true' }),
             h('span', { className: 'dshq-tab-label' }, tabText(display)),
-            h('span', { className: 'dshq-tab-pct', 'data-level': overall, 'aria-hidden': 'true' }, tabPercent),
+            h('span', { className: 'dshq-tab-pct', 'data-level': overall, 'data-kind': moneyOnly ? 'money' : undefined, 'aria-hidden': 'true' }, tabPercent),
           ),
         ),
         open

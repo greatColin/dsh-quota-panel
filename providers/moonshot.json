@@ -19,7 +19,6 @@
     {
       "id": "balance",
       "kind": "money",
-      "period": "none",
       "amount": "$.data.available_balance",
       "currency": "CNY",
       "detail": {
